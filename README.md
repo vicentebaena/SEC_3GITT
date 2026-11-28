@@ -35,8 +35,8 @@ Select **Main path + one echo**, then compare **Channel** and **Constellation**.
 Echo excess delay is an integer number of samples; amplitude is relative to the
 main path and phase is adjustable. The path coefficients are normalized by
 `sqrt(1 + amplitude²)`, giving unit total path power before coherent addition.
-The ideal channel remains the default. Rayleigh fading is reserved for a later
-extension of the same tapped-channel model.
+The ideal channel remains the default. A multipath Rayleigh channel uses the
+same receiver and tapped-channel structure.
 
 The receiver processes a sequence of 65 distinct OFDM symbols through linear
 convolution. Startup symbols are discarded until the channel history is full.
@@ -60,6 +60,28 @@ Bits and the noise at useful receiver samples stay fixed when CP or channel
 settings change, so comparisons isolate those settings. Disable AWGN to study
 CP failure alone. The Channel view shows the impulse-response magnitude, CP
 coverage, frequency-response magnitude and phase, and occupied carriers.
+
+### Multipath Rayleigh
+
+Select **Multipath Rayleigh** to generate independent zero-mean complex Gaussian
+path coefficients. Their magnitudes have Rayleigh distributions. Integer delays
+are spread evenly from zero to the selected maximum delay, with no collisions.
+The number of paths is limited to the available delays (at most 12); zero maximum
+delay produces a single flat-fading coefficient.
+
+**Mean power decay** specifies the end-to-start drop in the exponential power
+profile, in dB. The expected path powers sum to one. Individual channel draws
+are deliberately not renormalized, preserving Gaussian taps and Rayleigh
+amplitudes; total path power varies across realizations and is shown in the
+status text. The final path need not be the weakest in an individual realization.
+Channel-magnitude axes expand if a draw exceeds their usual range; constellation
+axes remain fixed.
+
+**New realization** changes only the complex path coefficients. Bits, receiver
+noise and path delays remain fixed. Changing CP or SNR preserves the channel.
+Reset restores the ideal channel, default controls and realization #1. Channels
+are static over the entire symbol sequence, with no Doppler. This exponential
+profile is didactic and does not implement a specific 3GPP TDL profile.
 
 Model checks: `node tests/ofdm-channel.test.cjs`.
 

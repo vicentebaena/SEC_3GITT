@@ -19,17 +19,18 @@
       text(`0`,left,base+18);text(`${delaySpan} samples`,right-88,base+18);
       text(`CP = ${state.cp}`,Math.min(xDelay(state.cp)+5,right-80),top+16,'#ffc857');
       const xFor=f=>left+(f+.5)*w;
+      const magnitudeMax=Math.max(2.1, ...Array.from({length:601},(_,j)=>{const h=root.OFDMChannel.response(m.taps,-.5+j/600);return Math.hypot(h.re,h.im)*1.05;}));
       const plots=[{title:'Magnitude |H(f)| · occupied carriers',phase:false},{title:'Phase ∠H(f) (degrees)',phase:true}];
       plots.forEach((plot,index)=>{
         const y=43+(index+1)*row,ph=row-50;
         text(plot.title,left,y-12,'#eef8f6');box(left,y,w,ph);
-        const yFor=v=>y+ph-(plot.phase?(v+180)/360:v/2.1)*ph;
+        const yFor=v=>y+ph-(plot.phase?(v+180)/360:v/magnitudeMax)*ph;
         const points=[];let prev;
         for(let j=0;j<=600;j++) {const f=-.5+j/600,H=root.OFDMChannel.response(m.taps,f),v=plot.phase?Math.atan2(H.im,H.re)*180/Math.PI:Math.hypot(H.re,H.im);
           if(plot.phase&&prev!==undefined&&Math.abs(v-prev)>180){line(points,'#48d6c8');points.length=0;}points.push([xFor(f),yFor(v)]);prev=v;
         }line(points,'#48d6c8');
         if(!plot.phase)state.bins.forEach(bin=>{const H=m.H[(bin+state.nfft)%state.nfft];ctx.fillStyle='#ffc857';ctx.beginPath();ctx.arc(xFor(bin/state.nfft),yFor(Math.hypot(H.re,H.im)),3,0,2*Math.PI);ctx.fill();});
-        text(plot.phase?'+180':'2.1',8,y+9);text(plot.phase?'−180':'0',15,y+ph);
+        text(plot.phase?'+180':magnitudeMax.toFixed(1),8,y+9);text(plot.phase?'−180':'0',15,y+ph);
         text('−Fs/2',left,y+ph+18);text('0',xFor(0)-3,y+ph+18);text('+Fs/2',right-42,y+ph+18);
       });
       text(`Max delay: ${m.maxDelay} samples · ${formatDelay(m.maxDelay/state.sampleRate)}`,left,height-12);

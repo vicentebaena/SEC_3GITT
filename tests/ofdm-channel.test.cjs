@@ -24,4 +24,27 @@ const mirrored=spectra.map(frame=>{const x=Array.from({length:n},()=>({re:0,im:0
 const realTx=simulate({spectra:mirrored,bins:bins.filter(k=>k!==0),cp:12,taps,addNoise:false});
 assert(Math.max(...realTx.useful.map(p=>Math.abs(p.im)))<1e-12,'Hermitian transmitter stays real');
 assert(realTx.evmAfter<1e-12,'complex channel and Hermitian transmission');
-console.log('OFDM multipath checks passed: transform, linear channel, CP boundary, residual ISI/ICI, stable comparisons, AWGN calibration, ZF, deep fades and nulls.');
+const rayConfig={type:'rayleigh',delay:12,paths:5,decay:9,seed:17};
+const ray=channel(rayConfig);
+assert.deepEqual(ray,channel(rayConfig),'deterministic channel realization');
+assert.notDeepEqual(ray,channel({...rayConfig,seed:18}),'new realization changes coefficients');
+assert.deepEqual(ray.map(t=>t.delay),[0,3,6,9,12]);
+assert(Math.abs(ray.reduce((sum,t)=>sum+t.meanPower,0)-1)<1e-12);
+assert(Math.abs(ray.at(-1).meanPower/ray[0].meanPower-10**(-.9))<1e-12);
+assert(run(12,ray).evmAfter<1e-12,'Rayleigh is equalized with sufficient CP and no noise');
+assert(run(0,ray).evmAfter>.05,'Rayleigh has residual interference with insufficient CP');
+assert(Math.abs(run(12,ray,{addNoise:true}).evmAfter-run(24,ray,{addNoise:true}).evmAfter)<1e-12);
+assert.equal(channel({...rayConfig,delay:0}).length,1,'zero delay gives flat fading');
+assert.deepEqual(channel({...rayConfig,delay:2,paths:12}).map(t=>t.delay),[0,1,2],'integer paths never collide');
+let p2=0,p4=0,meanRe=0,meanIm=0,total=0;
+for(let seed=1;seed<=6000;seed++) {
+ const draw=channel({...rayConfig,seed});const t=draw[0],power=t.re*t.re+t.im*t.im;
+ p2+=power;p4+=power*power;meanRe+=t.re;meanIm+=t.im;
+ total+=draw.reduce((sum,t)=>sum+t.re*t.re+t.im*t.im,0);
+}
+const count=6000,expected=ray[0].meanPower;
+assert(Math.abs(total/count-1)<.04,'unit ensemble mean total path power');
+assert(Math.abs(p2/count/expected-1)<.05);
+assert(Math.abs(p4/count/(2*expected*expected)-1)<.1,'Gaussian fourth moment; no per-draw normalization');
+assert(Math.hypot(meanRe/count,meanIm/count)<.03*Math.sqrt(expected),'zero mean complex tap');
+console.log('OFDM channel checks passed: echo and Rayleigh, CP boundary, ZF, noise, channel nulls, repeatability, delay profile and Rayleigh ensemble moments.');

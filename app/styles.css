@@ -710,3 +710,6 @@ code {
 .ofdm-stage .stage-header { flex-direction: column; align-items: stretch; }
 .ofdm-stage .view-tabs { display: flex; flex-wrap: wrap; width: 100%; }
 .ofdm-stage .view-tabs .tab { flex: 0 0 auto; min-width: 100px; }
+
+/* Grid containers must respect the channel-specific hidden controls. */
+#ofdmEchoControls[hidden], #ofdmRayleighControls[hidden] { display: none; }

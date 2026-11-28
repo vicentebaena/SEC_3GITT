@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SEC 3GITT | Communications Labs</title>
-    <link rel="stylesheet" href="app/styles.css?v=20261128-multipath" />
+    <link rel="stylesheet" href="app/styles.css?v=20261128-rayleigh" />
   </head>
   <body>
     <main class="app-shell">
@@ -210,17 +210,24 @@
 
               <label class="control" data-ofdm-help="channel">
                 <span>Channel</span>
-                <select id="ofdmChannel"><option value="ideal">Ideal</option><option value="echo">Main path + one echo</option></select>
+                <select id="ofdmChannel"><option value="ideal">Ideal</option><option value="echo">Main path + one echo</option><option value="rayleigh">Multipath Rayleigh</option></select>
               </label>
               <label class="control" data-ofdm-help="delay">
-                <span>Echo excess delay</span><input id="ofdmDelay" type="range" min="0" max="32" step="1" value="8" /><output id="ofdmDelayOut">8 samples</output>
+                <span id="ofdmDelayLabel">Echo excess delay</span><input id="ofdmDelay" type="range" min="0" max="32" step="1" value="8" /><output id="ofdmDelayOut">8 samples</output>
               </label>
+              <div id="ofdmEchoControls" class="control-stack" hidden>
               <label class="control" data-ofdm-help="amplitude">
                 <span>Relative echo amplitude</span><input id="ofdmEchoAmplitude" type="range" min="0" max="1" step="0.05" value="0.65" /><output id="ofdmEchoAmplitudeOut">0.65 × main</output>
               </label>
               <label class="control" data-ofdm-help="phase">
                 <span>Echo phase</span><input id="ofdmEchoPhase" type="range" min="-180" max="180" step="5" value="0" /><output id="ofdmEchoPhaseOut">0°</output>
               </label>
+              </div>
+              <div id="ofdmRayleighControls" class="control-stack" hidden>
+                <label class="control" data-ofdm-help="paths"><span>Number of paths</span><input id="ofdmPaths" type="range" min="2" max="9" step="1" value="4" /><output id="ofdmPathsOut">4 paths</output></label>
+                <label class="control" data-ofdm-help="decay"><span>Mean power decay</span><input id="ofdmDecay" type="range" min="0" max="24" step="1" value="6" /><output id="ofdmDecayOut">6 dB end-to-start</output></label>
+                <button id="ofdmRealization" class="reset-button" type="button" data-ofdm-help="realization">New realization · #1</button>
+              </div>
               <label class="control toggle-control" data-ofdm-help="noise"><span>Add receiver AWGN</span><input id="ofdmNoise" type="checkbox" checked /></label>
               <label class="control" data-ofdm-help="snr">
                 <span>SNR</span>
@@ -350,8 +357,8 @@
         </div>
       </section>
     </main>
-    <script src="app/ofdm-channel.js?v=20261128-multipath"></script>
-    <script src="app/ofdm-channel-view.js?v=20261128-multipath"></script>
-    <script src="app/main.js?v=20261128-multipath"></script>
+    <script src="app/ofdm-channel.js?v=20261128-rayleigh"></script>
+    <script src="app/ofdm-channel-view.js?v=20261128-rayleigh"></script>
+    <script src="app/main.js?v=20261128-rayleigh"></script>
   </body>
 </html>

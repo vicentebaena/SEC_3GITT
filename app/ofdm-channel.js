@@ -10,8 +10,29 @@
     }
     return out;
   }
-  function channel({type='ideal',delay=8,amplitude=.65,phase=0}) {
+  function channel({type='ideal',delay=8,amplitude=.65,phase=0,paths=4,decay=6,seed=1}) {
     if(type==='ideal') return [{delay:0,re:1,im:0}];
+    if(type==='rayleigh') {
+      const maxDelay=Math.max(0,Math.round(delay));
+      const count=Math.max(1,Math.min(Math.round(paths),maxDelay+1));
+      const delays=Array.from({length:count},(_,i)=>count===1?0:Math.round(i*maxDelay/(count-1)));
+      const powers=delays.map(d=>10**(-decay*(maxDelay?d/maxDelay:0)/10));
+      const total=powers.reduce((a,b)=>a+b,0);
+      let state=seed>>>0;
+      const uniform=()=>{
+        state=(state+0x6D2B79F5)>>>0;
+        let t=state;t=Math.imul(t^(t>>>15),t|1);
+        t^=t+Math.imul(t^(t>>>7),t|61);
+        return ((t^(t>>>14))>>>0)/4294967296;
+      };
+      return delays.map((d,i)=>{
+        const radius=Math.sqrt(-2*Math.log(Math.max(1e-12,uniform())));
+        const angle=2*Math.PI*uniform(),meanPower=powers[i]/total;
+        const scale=Math.sqrt(meanPower/2)*radius;
+        // Normalize ensemble mean power, never each draw: every tap remains complex Gaussian.
+        return {delay:d,re:scale*Math.cos(angle),im:scale*Math.sin(angle),meanPower};
+      });
+    }
     const norm=Math.sqrt(1+amplitude*amplitude), angle=phase*Math.PI/180;
     return [{delay:0,re:1/norm,im:0},{delay,re:amplitude*Math.cos(angle)/norm,im:amplitude*Math.sin(angle)/norm}];
   }
