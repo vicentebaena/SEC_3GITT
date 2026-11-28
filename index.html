@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SEC 3GITT | Communications Labs</title>
-    <link rel="stylesheet" href="app/styles.css?v=20261128-rayleigh" />
+    <link rel="stylesheet" href="app/styles.css?v=20261128-channel-db" />
   </head>
   <body>
     <main class="app-shell">
@@ -256,6 +256,11 @@
                 <button class="tab ofdm-view-tab" type="button" data-ofdm-view="constellation">Constellation</button>
               </div>
             </div>
+            <div id="ofdmChannelDisplay" class="ofdm-channel-display" hidden>
+              <label data-ofdm-help="magnitudeScale">Magnitude scale
+                <select id="ofdmMagnitudeScale"><option value="db" selected>dB</option><option value="linear">Linear</option></select>
+              </label>
+            </div>
             <div class="stage-body">
               <canvas id="ofdmCanvas" width="900" height="620" tabindex="0" data-ofdm-help="graph"></canvas>
               <article class="help-box" aria-live="polite">
@@ -357,8 +362,8 @@
         </div>
       </section>
     </main>
-    <script src="app/ofdm-channel.js?v=20261128-rayleigh"></script>
-    <script src="app/ofdm-channel-view.js?v=20261128-rayleigh"></script>
-    <script src="app/main.js?v=20261128-rayleigh"></script>
+    <script src="app/ofdm-channel.js?v=20261128-channel-db"></script>
+    <script src="app/ofdm-channel-view.js?v=20261128-channel-db"></script>
+    <script src="app/main.js?v=20261128-channel-db"></script>
   </body>
 </html>

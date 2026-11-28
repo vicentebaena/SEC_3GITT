@@ -251,11 +251,12 @@ const help = {
 };
 
 const ofdmHelp = {
+  magnitudeScale: {title: "Channel magnitude scale", text: "dB shows 20 log₁₀|H(f)|, equivalent to 10 log₁₀ of the channel power gain. A unit gain is 0 dB. The display floor is −60 dB: deeper fades and exact nulls are drawn at that floor, without changing the channel or equalizer. Linear shows |H(f)| directly."},
   paths: {title: "Rayleigh paths", text: "Independent zero-mean complex Gaussian taps at evenly spaced integer delays from zero to the maximum delay. Their magnitudes have Rayleigh distributions. The path count cannot exceed the number of distinct integer delays. With zero delay there is one flat-fading tap. The channel stays static until you change its settings or request a new realization; there is no Doppler."},
   decay: {title: "Exponential mean power profile", text: "Drop in mean path power between the first and last delay, in dB. The mean powers follow an exponential profile and sum to one. Individual draws are not renormalized: their total power and the strongest path vary. This preserves Rayleigh fading; the last path is not necessarily the weakest in a particular draw."},
   realization: {title: "New Rayleigh realization", text: "Draws new independent complex path coefficients, keeping delays, transmitted symbols and receiver noise unchanged. CP and SNR changes keep the same channel realization. Reset defaults restores realization #1. This is a teaching profile, not a specific standardized 3GPP channel."},
   channel: {title: "Multipath channel", text: "Ideal, main path plus one echo, or a Rayleigh tapped-delay channel. Echo mode has unit total path power; Rayleigh has unit ensemble mean path power, with fading gain varying between draws. The channel is static; no Doppler or timing error is simulated. Hermitian symmetry makes the transmitted waveform real; a complex channel may make the received waveform complex."},
-  delay: {title: "Echo excess delay", text: "Integer samples relative to the main path. With correct FFT timing, CP ≥ maximum excess delay avoids ISI and ICI for a static channel. A shorter CP lets the preceding symbol interfere. Changing sample rate changes the delay in seconds."},
+  delay: {title: "Echo excess delay", text: "Integer samples relative to the main path. With correct FFT timing, CP ≥ maximum excess delay avoids ISI and ICI for a static channel. A shorter CP lets the preceding symbol interfere. To isolate ISI and ICI from noise, uncheck Add receiver AWGN and inspect the equalized constellation: the residual spread remains even without noise. Changing sample rate changes the delay in seconds."},
   amplitude: {title: "Echo amplitude", text: "Echo amplitude relative to the main path. The coefficients are divided by sqrt(1+a²). Comparable paths can cancel at some frequencies; ZF then amplifies noise. An exact null cannot be inverted."},
   phase: {title: "Echo phase", text: "Phase of the echo coefficient relative to the main path, in degrees. Changing it moves channel notches across the occupied subcarriers."},
   noise: {title: "Receiver noise", text: "Complex AWGN is added after the channel. Disable it to isolate CP failure. Its deterministic realization at useful receiver samples is unchanged when CP or channel parameters change."},
@@ -289,7 +290,7 @@ const ofdmHelp = {
   },
   graph: {
     title: "Frequency/time/constellation view",
-    text: "Frequency and Time show the transmitted signal. Channel shows impulse and frequency responses. Constellation compares the same received symbols before and after known-channel zero-forcing equalization on fixed axes. EVM is RMS error relative to transmitted symbol energy; exact channel nulls make post-ZF EVM undefined.",
+    text: "Frequency and Time show the transmitted signal. Channel shows the impulse response and channel magnitude in dB or linear scale. With a short CP, uncheck Add receiver AWGN to see ISI and ICI alone. Constellation compares the same received symbols before and after known-channel zero-forcing equalization on fixed axes. EVM is RMS error relative to transmitted symbol energy; exact channel nulls make post-ZF EVM undefined.",
   },
   deltaF: {
     title: "Subcarrier spacing Δf",
@@ -1252,7 +1253,7 @@ function drawOfdmConstellation() {
 
 function drawOfdmChannel() {
   const {width,height} = resizeCanvas(ofdmCanvas);
-  OFDMChannelView.draw(ofdmCtx,width,height,ofdmState,"channel",[]);
+  OFDMChannelView.draw(ofdmCtx,width,height,ofdmState,"channel",[],document.querySelector("#ofdmMagnitudeScale").value);
 }
 
 function drawDdsBlock(ctx, x, y, width, height, title, value, detail, color = "#48d6c8") {
@@ -2046,6 +2047,7 @@ function renderOfdm() {
   ofdmOutputs.symbolTime.textContent = formatTime(ofdmState.symbolTime);
   ofdmOutputs.bitrate.textContent = formatBitrate(ofdmState.bitrate);
   const m = ofdmState.channelResult;
+  document.querySelector("#ofdmChannelDisplay").hidden = ofdmView !== "channel";
   ofdmControls.snr.disabled = !ofdmControls.noise.checked;
   const isRayleigh = ofdmControls.channel.value === "rayleigh";
   ofdmControls.delay.disabled = ofdmControls.channel.value === "ideal";
@@ -2065,12 +2067,12 @@ function renderOfdm() {
   document.querySelector("#ofdmChannelStatus").textContent =
     (isRayleigh ? `Rayleigh #${ofdmChannelSeed} · ${m.taps.length} ${m.taps.length === 1 ? "path" : "paths"} · total path power ${m.taps.reduce((p,t)=>p+t.re*t.re+t.im*t.im,0).toFixed(2)} · ` : "") +
     `CP ${ofdmState.cp} / delay ${m.maxDelay} samples · EVM before ${fmt(m.evmBefore)} / after ZF ${fmt(m.evmAfter)} · min |Hₖ| ${m.minGain.toFixed(3)}.` +
-    (m.maxDelay > ofdmState.cp ? " Insufficient CP: residual ISI and ICI remain after one-tap equalization." : " CP covers delay: one-tap equalization removes channel distortion except at nulls.") +
+    (m.maxDelay > ofdmState.cp ? (" Insufficient CP: residual ISI and ICI remain after one-tap equalization." + (ofdmControls.noise.checked ? " Uncheck Add receiver AWGN to isolate them from noise." : " AWGN is disabled: the remaining spread is channel interference.")) : " CP covers delay: one-tap equalization removes channel distortion except at nulls.") +
     (m.erased ? ` ${m.erased} points omitted at channel nulls; those carriers are unrecoverable.` : m.minGain < .1 ? " Deep fading: ZF strongly amplifies noise." : "");
   const views = {
     frequency:["OFDM subcarrier spectrum",ofdmState.hermitian ? "Positive carriers contain data; negative conjugates produce a real transmitted waveform." : "Transmitted subcarriers: sinc zeros coincide with adjacent carrier centres; DC is occupied."],
     time:["Transmitted OFDM symbol","The highlighted prefix copies the end of the useful symbol. Reception uses a continuous sequence of 65 symbols."],
-    channel:["Multipath channel","CP versus excess delay; channel magnitude and phase. Yellow dots mark occupied subcarriers."],
+    channel:["Multipath channel",`CP versus excess delay; channel magnitude in ${document.querySelector("#ofdmMagnitudeScale").value === "db" ? "dB" : "linear scale"}. Yellow dots mark occupied subcarriers.`],
     constellation:["Before and after channel equalization","Same received symbols, identical fixed axes. ZF uses the known channel: X̂ₖ = Yₖ/Hₖ. Deep fades amplify noise."]
   };
   [ofdmOutputs.stageTitle.textContent,ofdmOutputs.stageSubtitle.textContent] = views[ofdmView];
@@ -2169,6 +2171,8 @@ Object.values(ddsControls).forEach((control) => {
   });
 });
 
+document.querySelector("#ofdmMagnitudeScale").addEventListener("change", renderOfdm);
+
 ofdmViewTabs.forEach((tab) => {
   tab.addEventListener("click", () => {
     ofdmView = tab.dataset.ofdmView;
@@ -2197,6 +2201,7 @@ document.querySelector("#ofdmRealization").addEventListener("click", () => {
 
 resetButtons.ofdm.addEventListener("click", () => {
   ofdmChannelSeed = 1;
+  document.querySelector("#ofdmMagnitudeScale").value = "db";
   // Restore range bounds before values, so a previously smaller FFT/delay cannot clamp defaults.
   ofdmControls.cp.max = defaultControls.ofdm.nfft / 2;
   ofdmControls.occupied.min = 3;

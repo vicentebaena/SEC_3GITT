@@ -59,7 +59,12 @@ FFT-domain complex noise variance is `10^(-SNR/10)`. It excludes CP overhead.
 Bits and the noise at useful receiver samples stay fixed when CP or channel
 settings change, so comparisons isolate those settings. Disable AWGN to study
 CP failure alone. The Channel view shows the impulse-response magnitude, CP
-coverage, frequency-response magnitude and phase, and occupied carriers.
+coverage, frequency-response magnitude and occupied carriers. The phase plot is omitted
+to give more space to magnitude. Magnitude defaults to dB (`20 log10 |H(f)|`)
+with a −60 dB display floor; exact nulls are drawn at that floor. A selector
+switches to linear amplitude without changing the channel, noise or equalizer.
+With insufficient CP, uncheck **Add receiver AWGN** to isolate the residual
+ISI and ICI in the equalized constellation.
 
 ### Multipath Rayleigh
 

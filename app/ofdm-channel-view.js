@@ -1,6 +1,6 @@
 (function(root){
   'use strict';
-  function draw(ctx,width,height,state,view,ideal) {
+  function draw(ctx,width,height,state,view,ideal,scale="db") {
     const m=state.channelResult;
     ctx.clearRect(0,0,width,height);ctx.fillStyle='#071013';ctx.fillRect(0,0,width,height);
     const text=(s,x,y,color='#a7bbb7',size=13)=>{ctx.fillStyle=color;ctx.font=`600 ${size}px Inter, sans-serif`;ctx.fillText(s,x,y);};
@@ -19,20 +19,38 @@
       text(`0`,left,base+18);text(`${delaySpan} samples`,right-88,base+18);
       text(`CP = ${state.cp}`,Math.min(xDelay(state.cp)+5,right-80),top+16,'#ffc857');
       const xFor=f=>left+(f+.5)*w;
-      const magnitudeMax=Math.max(2.1, ...Array.from({length:601},(_,j)=>{const h=root.OFDMChannel.response(m.taps,-.5+j/600);return Math.hypot(h.re,h.im)*1.05;}));
-      const plots=[{title:'Magnitude |H(f)| · occupied carriers',phase:false},{title:'Phase ∠H(f) (degrees)',phase:true}];
-      plots.forEach((plot,index)=>{
-        const y=43+(index+1)*row,ph=row-50;
-        text(plot.title,left,y-12,'#eef8f6');box(left,y,w,ph);
-        const yFor=v=>y+ph-(plot.phase?(v+180)/360:v/magnitudeMax)*ph;
-        const points=[];let prev;
-        for(let j=0;j<=600;j++) {const f=-.5+j/600,H=root.OFDMChannel.response(m.taps,f),v=plot.phase?Math.atan2(H.im,H.re)*180/Math.PI:Math.hypot(H.re,H.im);
-          if(plot.phase&&prev!==undefined&&Math.abs(v-prev)>180){line(points,'#48d6c8');points.length=0;}points.push([xFor(f),yFor(v)]);prev=v;
-        }line(points,'#48d6c8');
-        if(!plot.phase)state.bins.forEach(bin=>{const H=m.H[(bin+state.nfft)%state.nfft];ctx.fillStyle='#ffc857';ctx.beginPath();ctx.arc(xFor(bin/state.nfft),yFor(Math.hypot(H.re,H.im)),3,0,2*Math.PI);ctx.fill();});
-        text(plot.phase?'+180':magnitudeMax.toFixed(1),8,y+9);text(plot.phase?'−180':'0',15,y+ph);
-        text('−Fs/2',left,y+ph+18);text('0',xFor(0)-3,y+ph+18);text('+Fs/2',right-42,y+ph+18);
+      // Include exact FFT frequencies so deep carrier nulls lie on the plotted curve.
+      const frequencies=[...new Set([
+        ...Array.from({length:1201},(_,j)=>-.5+j/1200),
+        ...Array.from({length:state.nfft},(_,k)=>(k-Math.floor(state.nfft/2))/state.nfft)
+      ])].sort((a,b)=>a-b);
+      const magnitudes=frequencies.map(f=>{
+        const h=root.OFDMChannel.response(m.taps,f);
+        return Math.hypot(h.re,h.im);
       });
+      const db=scale === "db",floor=-60;
+      const peak=Math.max(...magnitudes);
+      const upper=db?Math.max(10,10*Math.ceil((20*Math.log10(Math.max(peak,1e-12))+1)/10)):Math.max(2.1,peak*1.05);
+      const lower=db?floor:0;
+      const magnitudeValue=a=>db?Math.max(floor,20*Math.log10(Math.max(a,1e-12))):a;
+      const y=43+row,ph=height-70-y;
+      text(db?'Magnitude |H(f)| (dB)':'Magnitude |H(f)| (linear)',left,y-12,'#eef8f6');
+      box(left,y,w,ph);
+      const yFor=v=>y+ph-(v-lower)/(upper-lower)*ph;
+      const ticks=db?[floor,-40,-20,0,upper]:[0,upper/2,upper];
+      ticks.forEach(v=>{
+        const yy=yFor(v);
+        line([[left,yy],[right,yy]],'rgba(199,231,226,.12)');
+        text(db?String(v):v.toFixed(1),db?20:8,Math.max(y+10,yy+4));
+      });
+      line(magnitudes.map((a,j)=>[xFor(frequencies[j]),yFor(magnitudeValue(a))]),'#48d6c8');
+      state.bins.forEach(bin=>{
+        const H=m.H[(bin+state.nfft)%state.nfft];
+        ctx.fillStyle='#ffc857';ctx.beginPath();
+        ctx.arc(xFor(bin/state.nfft),yFor(magnitudeValue(Math.hypot(H.re,H.im))),3,0,2*Math.PI);ctx.fill();
+      });
+      text('−Fs/2',left,y+ph+18);text('0',xFor(0)-3,y+ph+18);text('+Fs/2',right-42,y+ph+18);
+      if(db)text('20 log₁₀|H(f)| · display floor −60 dB',left,y+ph+40,'#a7bbb7',12);
       text(`Max delay: ${m.maxDelay} samples · ${formatDelay(m.maxDelay/state.sampleRate)}`,left,height-12);
       return;
     }
