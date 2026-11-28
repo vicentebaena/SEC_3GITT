@@ -29,6 +29,40 @@ It also includes a DDS lab with:
 
 Each lab includes a reset button to restore the default control values.
 
+## OFDM multipath experiment
+
+Select **Main path + one echo**, then compare **Channel** and **Constellation**.
+Echo excess delay is an integer number of samples; amplitude is relative to the
+main path and phase is adjustable. The path coefficients are normalized by
+`sqrt(1 + amplitude²)`, giving unit total path power before coherent addition.
+The ideal channel remains the default. Rayleigh fading is reserved for a later
+extension of the same tapped-channel model.
+
+The receiver processes a sequence of 65 distinct OFDM symbols through linear
+convolution. Startup symbols are discarded until the channel history is full.
+It removes the CP at the known symbol boundary, applies an FFT, and compares
+received points before and after known-channel zero-forcing (`Y[k]/H[k]`).
+There is no Doppler, carrier offset, timing error or channel estimation error.
+Hermitian symmetry makes the transmitted signal real; complex channel taps may
+still make the received signal complex.
+
+- With CP at least as long as the maximum excess delay, a static channel causes
+  no ISI or ICI. Equalization removes its distortion, except on exact channel nulls.
+- With a shorter CP, interference remains even with receiver noise disabled.
+- Near channel nulls, ZF amplifies noise. Exact nulls are omitted from the
+  equalized scatterplot and flagged; post-ZF EVM is then undefined.
+- Both constellation panels use fixed ±2 axes and report clipped points. EVM
+  uses all samples, including those outside the visible axes.
+
+SNR is a reference subcarrier Es/N₀ for unit-energy data before channel fading;
+FFT-domain complex noise variance is `10^(-SNR/10)`. It excludes CP overhead.
+Bits and the noise at useful receiver samples stay fixed when CP or channel
+settings change, so comparisons isolate those settings. Disable AWGN to study
+CP failure alone. The Channel view shows the impulse-response magnitude, CP
+coverage, frequency-response magnitude and phase, and occupied carriers.
+
+Model checks: `node tests/ofdm-channel.test.cjs`.
+
 ## Local Use
 
 Open `index.html` directly in a browser.

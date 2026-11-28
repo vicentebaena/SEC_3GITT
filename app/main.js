@@ -17,6 +17,11 @@ const ofdmControls = {
   constellation: document.querySelector("#ofdmConstellation"),
   snr: document.querySelector("#ofdmSnr"),
   hermitian: document.querySelector("#ofdmHermitian"),
+  channel: document.querySelector("#ofdmChannel"),
+  delay: document.querySelector("#ofdmDelay"),
+  amplitude: document.querySelector("#ofdmEchoAmplitude"),
+  phase: document.querySelector("#ofdmEchoPhase"),
+  noise: document.querySelector("#ofdmNoise"),
 };
 
 const ddsControls = {
@@ -52,6 +57,11 @@ const defaultControls = {
     constellation: "qpsk",
     snr: 10,
     hermitian: false,
+    channel: "ideal",
+    delay: 8,
+    amplitude: 0.65,
+    phase: 0,
+    noise: true,
   },
   dds: {
     clockFrequency: 100,
@@ -237,6 +247,11 @@ const help = {
 };
 
 const ofdmHelp = {
+  channel: {title: "Multipath channel", text: "Ideal, or a main path plus one delayed complex echo. The two path powers sum to one before coherent addition. The channel is static; no Doppler or timing error is simulated. Hermitian symmetry makes the transmitted waveform real; a complex channel may make the received waveform complex."},
+  delay: {title: "Echo excess delay", text: "Integer samples relative to the main path. With correct FFT timing, CP ≥ maximum excess delay avoids ISI and ICI for a static channel. A shorter CP lets the preceding symbol interfere. Changing sample rate changes the delay in seconds."},
+  amplitude: {title: "Echo amplitude", text: "Echo amplitude relative to the main path. The coefficients are divided by sqrt(1+a²). Comparable paths can cancel at some frequencies; ZF then amplifies noise. An exact null cannot be inverted."},
+  phase: {title: "Echo phase", text: "Phase of the echo coefficient relative to the main path, in degrees. Changing it moves channel notches across the occupied subcarriers."},
+  noise: {title: "Receiver noise", text: "Complex AWGN is added after the channel. Disable it to isolate CP failure. Its deterministic realization at useful receiver samples is unchanged when CP or channel parameters change."},
   nfft: {
     title: "IFFT/FFT size",
     text: "NFFT sets the number of useful OFDM-symbol samples and the total number of available frequency bins. The subcarrier spacing is Δf = Fs/NFFT.",
@@ -259,7 +274,7 @@ const ofdmHelp = {
   },
   snr: {
     title: "SNR",
-    text: "Signal-to-noise ratio in dB used in the received-constellation view. Low SNR opens the point cloud; high SNR makes received points cluster near the ideal constellation. The yellow circle is drawn around the upper-right ideal point with radius sqrt(noise power), so it shrinks as SNR increases.",
+    text: "Reference Es/N₀ in dB for unit-energy subcarrier symbols before channel fading. Complex FFT-domain noise variance is 10^(−SNR/10). ZF divides noise by Hₖ, so each carrier has a different output SNR. Prefix overhead is not included in this reference.",
   },
   hermitian: {
     title: "Hermitian symmetry",
@@ -267,7 +282,7 @@ const ofdmHelp = {
   },
   graph: {
     title: "Frequency/time/constellation view",
-    text: "The frequency view shows sinc curves and Δf. The time view shows the complex symbol with cyclic prefix. The constellation view shows noisy received symbols and ideal points.",
+    text: "Frequency and Time show the transmitted signal. Channel shows impulse and frequency responses. Constellation compares the same received symbols before and after known-channel zero-forcing equalization on fixed axes. EVM is RMS error relative to transmitted symbol energy; exact channel nulls make post-ZF EVM undefined.",
   },
   deltaF: {
     title: "Subcarrier spacing Δf",
@@ -591,41 +606,22 @@ function simulateOfdm() {
   const constellation = ofdmControls.constellation.value;
   const snrDb = Number(ofdmControls.snr.value);
   const bins = occupiedBins(nfft, occupied, hermitian);
-  const spectrum = Array.from({ length: nfft }, () => ({ re: 0, im: 0 }));
-  const dataSymbols = [];
-  const constellationSampleCount = constellation === "16qam" ? 2000 : 1000;
-  const constellationSamples = Array.from({ length: constellationSampleCount }, (_, index) =>
-    constellationPoint(index + 4096, constellation),
-  );
-  if (hermitian) {
-    const positiveBins = bins.filter((bin) => bin > 0);
-    positiveBins.forEach((bin, index) => {
-      const point = constellationPoint(index + nfft + occupied, constellation);
-      dataSymbols.push(point);
-      spectrum[bin] = point;
-      spectrum[nfft - bin] = { re: point.re, im: -point.im };
+  const delay = Number(ofdmControls.delay.value);
+  const amplitude = Number(ofdmControls.amplitude.value);
+  const phase = Number(ofdmControls.phase.value);
+  const taps = OFDMChannel.channel({type: ofdmControls.channel.value, delay, amplitude, phase});
+  // Symbol identities do not depend on CP, channel or noise. The first frame supplies history.
+  const spectra = Array.from({length: 65}, (_, frame) => {
+    const spectrum = Array.from({length:nfft}, () => ({re:0, im:0}));
+    bins.filter(bin => !hermitian || bin > 0).forEach((bin,index) => {
+      const point = constellationPoint(4096 + frame * 128 + index, constellation);
+      spectrum[(bin+nfft)%nfft] = point;
+      if (hermitian) spectrum[nfft-bin] = {re:point.re, im:-point.im};
     });
-  } else {
-    bins.forEach((bin, index) => {
-      const point = constellationPoint(index + nfft + occupied, constellation);
-      const arrayIndex = (bin + nfft) % nfft;
-      spectrum[arrayIndex] = point;
-      dataSymbols.push(point);
-    });
-  }
-  const useful = [];
-  for (let n = 0; n < nfft; n += 1) {
-    let re = 0;
-    let im = 0;
-    spectrum.forEach((symbol, k) => {
-      const angle = (2 * Math.PI * k * n) / nfft;
-      re += symbol.re * Math.cos(angle) - symbol.im * Math.sin(angle);
-      im += symbol.re * Math.sin(angle) + symbol.im * Math.cos(angle);
-    });
-    useful.push({ re: re / nfft, im: im / nfft });
-  }
-  const prefix = useful.slice(nfft - cp);
-  const waveform = [...prefix, ...useful];
+    return spectrum;
+  });
+  const channelResult = OFDMChannel.simulate({spectra,bins,cp,taps,snr:snrDb,addNoise:ofdmControls.noise.checked});
+  const {useful,waveform} = channelResult;
   const deltaF = sampleRate / nfft;
   const usefulTime = nfft / sampleRate;
   const symbolTime = (nfft + cp) / sampleRate;
@@ -642,8 +638,7 @@ function simulateOfdm() {
     bins,
     useful,
     waveform,
-    dataSymbols,
-    constellationSamples,
+    channelResult,
     deltaF,
     usefulTime,
     symbolTime,
@@ -1237,83 +1232,13 @@ function drawOfdmTime() {
 }
 
 function drawOfdmConstellation() {
-  const { width, height } = resizeCanvas(ofdmCanvas);
-  const pad = { left: 58, right: 34, top: 36, bottom: 54 };
-  const w = width - pad.left - pad.right;
-  const h = height - pad.top - pad.bottom;
-  const plotSize = Math.min(w, h);
-  const origin = { x: pad.left + w / 2, y: pad.top + h / 2 };
-  const scale = plotSize * 0.36;
-  const snrLinear = 10 ** (ofdmState.snrDb / 10);
-  const noisePower = 1 / snrLinear;
-  const noiseSigma = Math.sqrt(noisePower / 2);
-  const noiseRmsRadius = Math.sqrt(noisePower);
-  ofdmCtx.clearRect(0, 0, width, height);
-  ofdmCtx.fillStyle = "#071013";
-  ofdmCtx.fillRect(0, 0, width, height);
-  ofdmCtx.strokeStyle = "rgba(238, 248, 246, 0.28)";
-  ofdmCtx.lineWidth = 1;
-  ofdmCtx.beginPath();
-  ofdmCtx.moveTo(pad.left, origin.y);
-  ofdmCtx.lineTo(width - pad.right, origin.y);
-  ofdmCtx.moveTo(origin.x, pad.top);
-  ofdmCtx.lineTo(origin.x, height - pad.bottom);
-  ofdmCtx.stroke();
+  const {width,height} = resizeCanvas(ofdmCanvas);
+  OFDMChannelView.draw(ofdmCtx,width,height,ofdmState,"constellation",idealConstellationPoints(ofdmState.constellation));
+}
 
-  const xFor = (value) => origin.x + value * scale;
-  const yFor = (value) => origin.y - value * scale;
-  ofdmCtx.fillStyle = "rgba(72, 214, 200, 0.34)";
-  ofdmState.constellationSamples.forEach((symbol, index) => {
-    const noisyRe = symbol.re + noiseSigma * gaussianNoise(index + 101);
-    const noisyIm = symbol.im + noiseSigma * gaussianNoise(index + 211);
-    ofdmCtx.beginPath();
-    ofdmCtx.arc(xFor(noisyRe), yFor(noisyIm), 2.4, 0, Math.PI * 2);
-    ofdmCtx.fill();
-  });
-
-  const idealPoints = idealConstellationPoints(ofdmState.constellation);
-  const upperRightPoint = idealPoints.reduce((best, point) => {
-    if (point.re > best.re) return point;
-    if (point.re === best.re && point.im > best.im) return point;
-    return best;
-  }, idealPoints[0]);
-  ofdmCtx.strokeStyle = "rgba(200, 245, 96, 0.72)";
-  ofdmCtx.lineWidth = 2;
-  ofdmCtx.setLineDash([8, 6]);
-  ofdmCtx.beginPath();
-  ofdmCtx.arc(xFor(upperRightPoint.re), yFor(upperRightPoint.im), noiseRmsRadius * scale, 0, Math.PI * 2);
-  ofdmCtx.stroke();
-  ofdmCtx.setLineDash([]);
-
-  ofdmCtx.strokeStyle = "#ffc857";
-  ofdmCtx.fillStyle = "#ffc857";
-  ofdmCtx.lineWidth = 2;
-  idealPoints.forEach((point) => {
-    const x = xFor(point.re);
-    const y = yFor(point.im);
-    ofdmCtx.beginPath();
-    ofdmCtx.moveTo(x - 8, y);
-    ofdmCtx.lineTo(x + 8, y);
-    ofdmCtx.moveTo(x, y - 8);
-    ofdmCtx.lineTo(x, y + 8);
-    ofdmCtx.stroke();
-    ofdmCtx.beginPath();
-    ofdmCtx.arc(x, y, 3, 0, Math.PI * 2);
-    ofdmCtx.fill();
-  });
-
-  ofdmCtx.fillStyle = "rgba(238, 248, 246, 0.86)";
-  ofdmCtx.font = "900 16px Inter, sans-serif";
-  ofdmCtx.fillText(`SNR = ${ofdmState.snrDb} dB`, pad.left, pad.top + 4);
-  ofdmCtx.fillStyle = "#c8f560";
-  ofdmCtx.fillText(`noise RMS radius = ${noiseRmsRadius.toFixed(3)}`, pad.left, pad.top + 26);
-  ofdmCtx.fillStyle = "#ffc857";
-  ofdmCtx.fillText("ideal", width - pad.right - 120, pad.top + 4);
-  ofdmCtx.fillStyle = "#48d6c8";
-  ofdmCtx.fillText("received", width - pad.right - 70, pad.top + 4);
-  ofdmCtx.fillStyle = "rgba(167, 187, 183, 0.95)";
-  ofdmCtx.font = "700 14px Inter, sans-serif";
-  ofdmCtx.fillText(`${ofdmState.constellationSamples.length} received symbols with AWGN noise`, pad.left, height - 18);
+function drawOfdmChannel() {
+  const {width,height} = resizeCanvas(ofdmCanvas);
+  OFDMChannelView.draw(ofdmCtx,width,height,ofdmState,"channel",[]);
 }
 
 function drawDdsBlock(ctx, x, y, width, height, title, value, detail, color = "#48d6c8") {
@@ -2106,25 +2031,32 @@ function renderOfdm() {
   ofdmOutputs.usefulTime.textContent = formatTime(ofdmState.usefulTime);
   ofdmOutputs.symbolTime.textContent = formatTime(ofdmState.symbolTime);
   ofdmOutputs.bitrate.textContent = formatBitrate(ofdmState.bitrate);
-  ofdmOutputs.runStatus.textContent = "Model updated";
-  ofdmViewTabs.forEach((tab) => tab.classList.toggle("active", tab.dataset.ofdmView === ofdmView));
-  ofdmOutputs.stageTitle.textContent =
-    ofdmView === "frequency"
-      ? "OFDM subcarrier spectrum"
-      : ofdmView === "time"
-        ? "OFDM time-domain symbol"
-        : "Received constellation";
-  ofdmOutputs.stageSubtitle.textContent =
-    ofdmView === "frequency"
-      ? ofdmState.hermitian
-        ? "Positive carriers contain data and negative carriers are their conjugates to obtain a real time-domain signal."
-        : "The sinc curves of occupied carriers have zeros at neighboring carrier centers; DC is occupied."
-      : ofdmView === "time"
-        ? "The highlighted initial section copies the end of the useful symbol: it is the cyclic prefix."
-        : "Received points include AWGN according to the SNR; crosses mark the ideal constellation.";
-  if (activeLab === "ofdm") {
-    if (ofdmView === "frequency") drawOfdmFrequency();
-    else if (ofdmView === "time") drawOfdmTime();
+  const m = ofdmState.channelResult;
+  ofdmControls.snr.disabled = !ofdmControls.noise.checked;
+  [ofdmControls.delay,ofdmControls.amplitude,ofdmControls.phase].forEach(c=>c.disabled=ofdmControls.channel.value === "ideal");
+  document.querySelector("#ofdmDelayOut").textContent = `${ofdmControls.delay.value} samples · ${(Number(ofdmControls.delay.value)/ofdmState.sampleRate*1e6).toFixed(2)} µs`;
+  document.querySelector("#ofdmEchoAmplitudeOut").textContent = `${Number(ofdmControls.amplitude.value).toFixed(2)} × main`;
+  document.querySelector("#ofdmEchoPhaseOut").textContent = `${ofdmControls.phase.value}°`;
+  ofdmOutputs.runStatus.textContent = m.maxDelay <= ofdmState.cp ? "CP covers channel" : "CP too short";
+  const fmt = value => value === null ? "undefined (channel null)" : `${(100*value).toFixed(2)} %`;
+  document.querySelector("#ofdmChannelStatus").textContent =
+    `CP ${ofdmState.cp} / delay ${m.maxDelay} samples · EVM before ${fmt(m.evmBefore)} / after ZF ${fmt(m.evmAfter)} · min |Hₖ| ${m.minGain.toFixed(3)}.` +
+    (m.maxDelay > ofdmState.cp ? " Insufficient CP: residual ISI and ICI remain after one-tap equalization." : " CP covers delay: one-tap equalization removes channel distortion except at nulls.") +
+    (m.erased ? ` ${m.erased} points omitted at channel nulls; those carriers are unrecoverable.` : m.minGain < .1 ? " Deep fading: ZF strongly amplifies noise." : "");
+  const views = {
+    frequency:["OFDM subcarrier spectrum",ofdmState.hermitian ? "Positive carriers contain data; negative conjugates produce a real transmitted waveform." : "Transmitted subcarriers: sinc zeros coincide with adjacent carrier centres; DC is occupied."],
+    time:["Transmitted OFDM symbol","The highlighted prefix copies the end of the useful symbol. Reception uses a continuous sequence of 65 symbols."],
+    channel:["Multipath channel","CP versus excess delay; channel magnitude and phase. Yellow dots mark occupied subcarriers."],
+    constellation:["Before and after channel equalization","Same received symbols, identical fixed axes. ZF uses the known channel: X̂ₖ = Yₖ/Hₖ. Deep fades amplify noise."]
+  };
+  [ofdmOutputs.stageTitle.textContent,ofdmOutputs.stageSubtitle.textContent] = views[ofdmView];
+  ofdmCanvas.setAttribute("role", "img");
+  ofdmCanvas.setAttribute("aria-label", `${views[ofdmView].join(". ")} ${document.querySelector("#ofdmChannelStatus").textContent}`);
+  ofdmViewTabs.forEach(tab=>tab.classList.toggle("active",tab.dataset.ofdmView===ofdmView));
+  if(activeLab === "ofdm") {
+    if(ofdmView === "frequency") drawOfdmFrequency();
+    else if(ofdmView === "time") drawOfdmTime();
+    else if(ofdmView === "channel") drawOfdmChannel();
     else drawOfdmConstellation();
   }
 }

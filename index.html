@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SEC 3GITT | Communications Labs</title>
-    <link rel="stylesheet" href="app/styles.css" />
+    <link rel="stylesheet" href="app/styles.css?v=20261128-multipath" />
   </head>
   <body>
     <main class="app-shell">
@@ -208,6 +208,20 @@
                 </select>
               </label>
 
+              <label class="control" data-ofdm-help="channel">
+                <span>Channel</span>
+                <select id="ofdmChannel"><option value="ideal">Ideal</option><option value="echo">Main path + one echo</option></select>
+              </label>
+              <label class="control" data-ofdm-help="delay">
+                <span>Echo excess delay</span><input id="ofdmDelay" type="range" min="0" max="32" step="1" value="8" /><output id="ofdmDelayOut">8 samples</output>
+              </label>
+              <label class="control" data-ofdm-help="amplitude">
+                <span>Relative echo amplitude</span><input id="ofdmEchoAmplitude" type="range" min="0" max="1" step="0.05" value="0.65" /><output id="ofdmEchoAmplitudeOut">0.65 × main</output>
+              </label>
+              <label class="control" data-ofdm-help="phase">
+                <span>Echo phase</span><input id="ofdmEchoPhase" type="range" min="-180" max="180" step="5" value="0" /><output id="ofdmEchoPhaseOut">0°</output>
+              </label>
+              <label class="control toggle-control" data-ofdm-help="noise"><span>Add receiver AWGN</span><input id="ofdmNoise" type="checkbox" checked /></label>
               <label class="control" data-ofdm-help="snr">
                 <span>SNR</span>
                 <input id="ofdmSnr" type="range" min="0" max="40" step="1" value="10" />
@@ -231,6 +245,7 @@
               <div class="view-tabs" aria-label="OFDM view">
                 <button class="tab ofdm-view-tab active" type="button" data-ofdm-view="frequency">Frequency</button>
                 <button class="tab ofdm-view-tab" type="button" data-ofdm-view="time">Time</button>
+                <button class="tab ofdm-view-tab" type="button" data-ofdm-view="channel">Channel</button>
                 <button class="tab ofdm-view-tab" type="button" data-ofdm-view="constellation">Constellation</button>
               </div>
             </div>
@@ -242,6 +257,7 @@
                 <p id="ofdmHelpText">Hover a control or the plot to see how carrier spacing, cyclic prefix, SNR, and useful rate change.</p>
               </article>
             </div>
+            <p id="ofdmChannelStatus" class="ofdm-channel-status" aria-live="polite"></p>
             <div class="metric-strip">
               <div data-ofdm-help="deltaF" tabindex="0"><span>Δf</span><strong id="ofdmDeltaF">15.625 kHz</strong></div>
               <div data-ofdm-help="usefulTime" tabindex="0"><span>Useful T</span><strong id="ofdmUsefulTime">64.000 µs</strong></div>
@@ -334,6 +350,8 @@
         </div>
       </section>
     </main>
-    <script src="app/main.js"></script>
+    <script src="app/ofdm-channel.js?v=20261128-multipath"></script>
+    <script src="app/ofdm-channel-view.js?v=20261128-multipath"></script>
+    <script src="app/main.js?v=20261128-multipath"></script>
   </body>
 </html>

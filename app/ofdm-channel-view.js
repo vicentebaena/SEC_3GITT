@@ -1,0 +1,57 @@
+(function(root){
+  'use strict';
+  function draw(ctx,width,height,state,view,ideal) {
+    const m=state.channelResult;
+    ctx.clearRect(0,0,width,height);ctx.fillStyle='#071013';ctx.fillRect(0,0,width,height);
+    const text=(s,x,y,color='#a7bbb7',size=13)=>{ctx.fillStyle=color;ctx.font=`600 ${size}px Inter, sans-serif`;ctx.fillText(s,x,y);};
+    const line=(points,color,dash=[])=>{ctx.strokeStyle=color;ctx.lineWidth=1.8;ctx.setLineDash(dash);ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.stroke();ctx.setLineDash([]);};
+    const box=(x,y,w,h)=>{ctx.strokeStyle='rgba(199,231,226,.17)';ctx.lineWidth=1;ctx.strokeRect(x,y,w,h);};
+    if(view==='channel') {
+      const left=58,right=width-26,w=right-left,row=(height-94)/3;
+      const delaySpan=Math.max(state.nfft/2,m.maxDelay,state.cp,1),xDelay=d=>left+w*d/delaySpan;
+      text('Impulse response |h[d]| · CP shaded',left,25,'#eef8f6');
+      const top=43,h=row-50,base=top+h;
+      ctx.fillStyle='rgba(255,200,87,.12)';ctx.fillRect(left,top,xDelay(state.cp)-left,h);box(left,top,w,h);
+      const summed=new Map();m.taps.forEach(t=>{const a=summed.get(t.delay)||{re:0,im:0};summed.set(t.delay,{re:a.re+t.re,im:a.im+t.im});});
+      const max=Math.max(1,...[...summed.values()].map(t=>Math.hypot(t.re,t.im)));
+      summed.forEach((t,d)=>{const a=Math.hypot(t.re,t.im),x=xDelay(d),y=base-h*.8*a/max;line([[x,base],[x,y]],'#48d6c8');ctx.fillStyle='#48d6c8';ctx.beginPath();ctx.arc(x,y,4,0,2*Math.PI);ctx.fill();text(a.toFixed(2),Math.min(x+5,right-33),Math.max(top+16,y-8));});
+      line([[xDelay(state.cp),top],[xDelay(state.cp),base]],'#ffc857',[5,4]);
+      text(`0`,left,base+18);text(`${delaySpan} samples`,right-88,base+18);
+      text(`CP = ${state.cp}`,Math.min(xDelay(state.cp)+5,right-80),top+16,'#ffc857');
+      const xFor=f=>left+(f+.5)*w;
+      const plots=[{title:'Magnitude |H(f)| · occupied carriers',phase:false},{title:'Phase ∠H(f) (degrees)',phase:true}];
+      plots.forEach((plot,index)=>{
+        const y=43+(index+1)*row,ph=row-50;
+        text(plot.title,left,y-12,'#eef8f6');box(left,y,w,ph);
+        const yFor=v=>y+ph-(plot.phase?(v+180)/360:v/2.1)*ph;
+        const points=[];let prev;
+        for(let j=0;j<=600;j++) {const f=-.5+j/600,H=root.OFDMChannel.response(m.taps,f),v=plot.phase?Math.atan2(H.im,H.re)*180/Math.PI:Math.hypot(H.re,H.im);
+          if(plot.phase&&prev!==undefined&&Math.abs(v-prev)>180){line(points,'#48d6c8');points.length=0;}points.push([xFor(f),yFor(v)]);prev=v;
+        }line(points,'#48d6c8');
+        if(!plot.phase)state.bins.forEach(bin=>{const H=m.H[(bin+state.nfft)%state.nfft];ctx.fillStyle='#ffc857';ctx.beginPath();ctx.arc(xFor(bin/state.nfft),yFor(Math.hypot(H.re,H.im)),3,0,2*Math.PI);ctx.fill();});
+        text(plot.phase?'+180':'2.1',8,y+9);text(plot.phase?'−180':'0',15,y+ph);
+        text('−Fs/2',left,y+ph+18);text('0',xFor(0)-3,y+ph+18);text('+Fs/2',right-42,y+ph+18);
+      });
+      text(`Max delay: ${m.maxDelay} samples · ${formatDelay(m.maxDelay/state.sampleRate)}`,left,height-12);
+      return;
+    }
+    const stacked=width<620,columns=stacked?1:2,rows=stacked?2:1;
+    const cellW=width/columns,cellH=(height-38)/rows;
+    ['Before equalization','After equalization · ZF'].forEach((title,index)=>{
+      const cx=(index%columns)*cellW,cy=Math.floor(index/columns)*cellH;
+      text(title,cx+18,cy+23,'#eef8f6',14);
+      const side=Math.min(cellW-68,cellH-76),left=cx+(cellW-side)/2,top=cy+38,midX=left+side/2,midY=top+side/2,scale=side/4;
+      box(left,top,side,side);line([[left,midY],[left+side,midY]],'#29403f');line([[midX,top],[midX,top+side]],'#29403f');
+      text('−2',left,top+side+18);text('+2 I',left+side-25,top+side+18);text('Q',left+side+6,top+12);
+      let clipped=0;
+      ctx.save();ctx.beginPath();ctx.rect(left,top,side,side);ctx.clip();
+      m.samples.forEach(s=>{const p=index?s.z:s.y;if(!p)return;if(Math.abs(p.re)>2||Math.abs(p.im)>2)clipped++;
+        ctx.fillStyle=`hsla(${175+90*s.bin/state.nfft},75%,62%,.38)`;ctx.beginPath();ctx.arc(midX+p.re*scale,midY-p.im*scale,2,0,2*Math.PI);ctx.fill();});
+      ideal.forEach(p=>{const x=midX+p.re*scale,y=midY-p.im*scale;line([[x-5,y],[x+5,y]],'#ffc857');line([[x,y-5],[x,y+5]],'#ffc857');});ctx.restore();
+      if(clipped)text(`${clipped} points outside fixed axes`,cx+18,cy+cellH-5,'#ffc857',12);
+    });
+    text(width<620?'Crosses: ideal · dots: received · axes ±2':'Crosses: transmitted ideals · dots: received · identical fixed axes (±2)',18,height-17,'#a7bbb7',12);
+  }
+  function formatDelay(t){return `${(t*1e6).toFixed(2)} µs`;}
+  root.OFDMChannelView={draw};
+})(window);
