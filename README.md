@@ -39,6 +39,16 @@ The app is published at:
 
 https://vicentebaena.github.io/SEC_3GITT/
 
+Direct links to each lab:
+
+- [CORDIC](https://vicentebaena.github.io/SEC_3GITT/#cordic)
+- [OFDM](https://vicentebaena.github.io/SEC_3GITT/#ofdm)
+- [DDS](https://vicentebaena.github.io/SEC_3GITT/#dds)
+
+Selecting a lab updates the URL, so it can be copied or bookmarked. Browser Back
+and Forward restore the selected lab without resetting its controls. Empty or
+unrecognized fragments open CORDIC. These links also work with a local copy.
+
 ## License
 
 Code is licensed under the MIT License.

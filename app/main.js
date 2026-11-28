@@ -2159,6 +2159,11 @@ function applyControlDefaults(controlGroup, defaults) {
   });
 }
 
+function labFromHash() {
+  const lab = window.location.hash.slice(1).toLowerCase();
+  return Object.hasOwn(labViews, lab) ? lab : "cordic";
+}
+
 function setLab(lab) {
   activeLab = lab;
   labTabs.forEach((tab) => tab.classList.toggle("active", tab.dataset.lab === lab));
@@ -2190,7 +2195,11 @@ cordicViewTabs.forEach((tab) => {
 });
 
 labTabs.forEach((tab) => {
-  tab.addEventListener("click", () => setLab(tab.dataset.lab));
+  tab.addEventListener("click", () => {
+    const hash = `#${tab.dataset.lab}`;
+    if (window.location.hash === hash) setLab(tab.dataset.lab);
+    else window.location.hash = hash;
+  });
 });
 
 Object.values(ofdmControls).forEach((control) => {
@@ -2348,4 +2357,6 @@ window.addEventListener("resize", () => {
 simulate();
 simulateOfdm();
 simulateDds();
+window.addEventListener("hashchange", () => setLab(labFromHash()));
+setLab(labFromHash());
 requestAnimationFrame(tick);
