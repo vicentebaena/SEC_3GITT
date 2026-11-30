@@ -120,7 +120,7 @@
               <div><span>Iteration</span><strong id="metricIteration">0 / 12</strong></div>
               <div><span>Angular error</span><strong id="metricAngleError">0°</strong></div>
               <div><span>Vector error</span><strong id="metricVectorError">0</strong></div>
-              <div><span>K gain</span><strong id="metricGain">1.0000</strong></div>
+              <div><span>1/K compensation</span><strong id="metricGain">1.0000</strong></div>
             </div>
           </section>
         </section>
@@ -159,10 +159,15 @@
 
         <section class="code-panel">
           <div class="section-title">
-            <h2>Parameterized VHDL</h2>
-            <span id="vhdlCaption">Teaching fragment adjusted to the current configuration</span>
+            <h2>CORDIC VHDL</h2><button id="cordicDownload" class="view-toggle" type="button">Download VHDL</button>
           </div>
+          <p class="fir-code-caption"><strong>VHDL-93 compatible.</strong> <span id="vhdlCaption"></span></p>
           <pre><code id="vhdlCode"></code></pre>
+        </section>
+        <section class="code-panel">
+          <div class="section-title"><h2>CORDIC testbench</h2><button id="cordicDownloadTb" class="view-toggle" type="button">Download testbench</button></div>
+          <p class="fir-code-caption"><strong>VHDL-2008 testbench.</strong> Compile cordic.vhd first. In the Vivado simulator, run until the testbench stops. It checks exact signed results, latency and the iterative handshake, then reports ideal-result errors and the iteration bound (which excludes quantization).</p>
+          <pre><code id="cordicTbCode"></code></pre>
         </section>
         </div>
 
@@ -307,7 +312,7 @@
 
               <label class="control" data-dds-help="accBits">
                 <span>Accumulator bits</span>
-                <input id="ddsAccBits" type="range" min="8" max="15" step="1" value="12" />
+                <input id="ddsAccBits" type="range" min="8" max="32" step="1" value="12" />
                 <output id="ddsAccBitsOut">12 bits</output>
               </label>
 
@@ -319,7 +324,7 @@
 
               <label class="control" data-dds-help="romWordBits">
                 <span>ROM word width</span>
-                <input id="ddsRomWordBits" type="range" min="4" max="10" step="1" value="8" />
+                <input id="ddsRomWordBits" type="range" min="4" max="16" step="1" value="8" />
                 <output id="ddsRomWordBitsOut">8 bits</output>
               </label>
             </div>
@@ -357,11 +362,27 @@
         </section>
 
         <section class="code-panel">
+          <div class="metric-strip">
+            <div data-dds-help="spectrumView" tabindex="0"><span>Largest spur</span><strong id="ddsLargestSpur"></strong></div>
+            <div data-dds-help="droppedBits" tabindex="0"><span>Phase-truncation rule · P = N − D</span><strong id="ddsSpurRule"></strong></div>
+            <div data-dds-help="romWordBits" tabindex="0"><span>Amplitude-quantization estimate</span><strong id="ddsAmplitudeSnr"></strong></div>
+            <div data-dds-help="accBits" tabindex="0"><span>Frequency resolution · fclk/2ᴺ</span><strong id="ddsResolution"></strong></div>
+          </div>
+          <p id="ddsSpectrumNote" class="fir-code-caption"></p>
+        </section>
+
+        <section class="code-panel">
           <div class="section-title">
             <h2>DDS VHDL</h2>
-            <span id="ddsVhdlCaption">Parameterized accumulator, phase truncator, and cosine ROM</span>
+            <button id="ddsDownload" class="view-toggle" type="button">Download VHDL</button>
           </div>
+          <p class="fir-code-caption"><strong>VHDL-93 compatible.</strong> <span id="ddsVhdlCaption"></span></p>
           <pre><code id="ddsVhdlCode"></code></pre>
+        </section>
+        <section class="code-panel">
+          <div class="section-title"><h2>DDS testbench</h2><button id="ddsDownloadTb" class="view-toggle" type="button">Download testbench</button></div>
+          <p class="fir-code-caption"><strong>VHDL-2008 testbench.</strong> Compile dds.vhd first. In the Vivado simulator, run until the testbench stops. The cosine reference checks 20000 samples with the one-clock lag and reports errors and accumulator wraps.</p>
+          <pre><code id="ddsTbCode"></code></pre>
         </section>
         </div>
         <div class="lab-view" id="firLab" hidden>
@@ -523,6 +544,8 @@
     <script src="app/fixed-model.js?v=20261130-fixed"></script>
     <script src="app/fixed-vhdl.js?v=20261130-fixed"></script>
     <script src="app/fixed-main.js?v=20261130-fixed"></script>
-    <script src="app/main.js?v=20261130-fixed"></script>
+    <script src="app/teaching-models.js?v=20261130-dds-cordic"></script>
+    <script src="app/teaching-vhdl.js?v=20261130-dds-cordic"></script>
+    <script src="app/main.js?v=20261130-dds-cordic"></script>
   </body>
 </html>

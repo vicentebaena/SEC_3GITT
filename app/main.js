@@ -186,7 +186,7 @@ const help = {
   },
   architecture: {
     title: "CORDIC architecture",
-    text: "Unchecked means iterative: one elementary CORDIC cell is reused during N clock cycles. Checked means pipeline/parallel: N elementary cells are instantiated and connected, one per iteration, so the hardware area grows but the throughput increases.",
+    text: "Iterative reuses one cell for N updates after input loading: N+1 clocks, with start/busy/valid handshake. Pipeline registers the input and N cells: N+1-clock latency, one new input each clock. The input stage also pre-rotates when necessary to cover all quadrants.",
   },
   iterations: {
     title: "Number of iterations",
@@ -194,7 +194,7 @@ const help = {
   },
   wordLength: {
     title: "Word length",
-    text: "Defines the total size of the x, y, and z registers. If it is too small, saturation and coarse quantization appear; if it grows, precision improves at the cost of more hardware area.",
+    text: "W is the x/y input width. Internally x/y have 2 extra MSBs for growth and 2 extra LSBs for shifts; outputs drop only the two guard LSBs, retaining W+2 bits. Without guard bits, shift truncation can roughly double angle error; the effect depends on the input and precision.",
   },
   fractionalBits: {
     title: "Fractional bits",
@@ -202,7 +202,7 @@ const help = {
   },
   lutWidth: {
     title: "atan LUT width",
-    text: "Defines how many bits are used to store atan(2^-i) values. If the angular LUT is narrow, z accumulates quantized angles and the error may stop decreasing even when iterations increase.",
+    text: "L is the internal angle and atan-table width, with LSB = π/2^(L−1). External angle ports have L−2 bits and LSB = π/2^(L−3): two internal guard LSBs are dropped. LUT entries are round(atan(2^-i)·2^(L−1)/π).",
   },
   angle: {
     title: "Target angle",
@@ -238,7 +238,7 @@ const help = {
   },
   busAngle: {
     title: "Fixed-point angular bus",
-    text: "The z bus uses its own width, ANGLE_WIDTH, because angles do not need to share precision with x and y. It is also expressed as (M,N): M total bits for the angular accumulator and N fractional bits for radian resolution.",
+    text: "Internal z is a signed L-bit value in units of π, with LSB π/2^(L−1). Hex and decimal values use this scaling. Angle outputs drop two guard LSBs, leaving L−2 bits. Angle differences wrap at ±π.",
   },
   busLut: {
     title: "atan LUT entry",
@@ -317,27 +317,27 @@ const ofdmHelp = {
 const ddsHelp = {
   clockFrequency: {
     title: "Clock frequency",
-    text: "Sampling clock that drives the DDS, entered in MHz. It converts the normalized tuning word into a real output frequency: fout = fclk * phase_increment / 2^M.",
+    text: "Sampling clock that drives the DDS, entered in MHz. It converts the normalized tuning word into a real output frequency: fout = fclk * phase_increment / 2^N.",
   },
   phaseIncrement: {
     title: "Phase increment",
-    text: "Unsigned tuning word added to the phase accumulator every clock cycle. A larger increment makes the accumulator wrap faster, so the output frequency increases according to fout = fclk * increment / 2^M.",
+    text: "Unsigned tuning word added to the phase accumulator every clock cycle. A larger increment makes the accumulator wrap faster, so the output frequency increases according to fout = fclk * increment / 2^N.",
   },
   accBits: {
     title: "Accumulator bits",
-    text: "Total number of bits in the phase accumulator. It sets the phase resolution and the frequency tuning granularity: one LSB corresponds to 1/2^M of a full cycle.",
+    text: "N sets frequency resolution fclk/2^N. P = N − D address bits primarily set phase-truncation spurs; increasing N alone does not lower them when P stays fixed.",
   },
   droppedBits: {
     title: "Quantizer dropped bits",
-    text: "Number of least-significant accumulator bits discarded before the ROM address. Dropping bits reduces ROM size, but introduces phase truncation and deterministic spurs.",
+    text: "D bits are discarded, leaving P = N − D ROM address bits. Each extra address bit reduces phase-truncation spurs by about 6 dB (largest spur ≈ −6.02P dBc). If the increment is divisible by 2^D, discarded bits always stay zero and truncation produces no spurs. Amplitude quantization can still produce spurs.",
   },
   romWordBits: {
     title: "ROM word width",
-    text: "Signed output width of the cosine ROM. More bits reduce amplitude quantization noise; fewer bits make the waveform visibly stair-stepped.",
+    text: "M-bit signed cosine samples. The approximate amplitude-quantization SNR is 6.02M + 1.76 dB for a full-scale tone. It is an integrated SNR estimate, not a noise level per FFT bin; deterministic amplitude spurs may occur.",
   },
   graph: {
     title: "DDS view",
-    text: "Diagram view shows the value at each block for the current clock cycle. Output vs time shows the generated cosine samples. Spectrum view uses a radix-2 FFT over an integer number of exact accumulator periods.",
+    text: "Diagram view shows the value at each block for the current clock cycle. Output vs time shows the generated cosine samples. Spectrum uses a long coherent FFT when possible, otherwise a Blackman–Harris window.",
   },
   diagramView: {
     title: "Diagram view",
@@ -349,7 +349,7 @@ const ddsHelp = {
   },
   spectrumView: {
     title: "Spectrum view",
-    text: "Computes a coherent FFT using an integer number of exact accumulator periods, so the main tone lands on a bin and quantization spurs can be inspected.",
+    text: "Uses 16384–65536 samples. When the exact phase period fits, coherent sampling puts the carrier on an FFT bin; otherwise a Blackman–Harris window limits leakage. Carrier and largest resolved spur are highlighted. Windowing can hide spurs close to the carrier. Frequencies above Nyquist fold into the displayed 0–fclk/2 band.",
   },
   ddsPlay: {
     title: "Run DDS animation",
@@ -365,7 +365,7 @@ const ddsHelp = {
   },
   phase: {
     title: "Phase word",
-    text: "Current accumulator content after modular addition. It represents phase over one full cycle: 0 maps to 0 degrees and 2^M wraps back to 0.",
+    text: "Current accumulator content after modular addition. It represents phase over one full cycle: 0 maps to 0 degrees and 2^N wraps back to 0.",
   },
   address: {
     title: "ROM address",
@@ -395,18 +395,6 @@ let ddsStep = 0;
 let ddsPlaying = false;
 let ddsLastFrame = 0;
 const animationIntervalMs = 1450;
-
-function q(value, fractionalBits, wordLength) {
-  const scale = 2 ** fractionalBits;
-  const max = 2 ** (wordLength - 1) - 1;
-  const min = -(2 ** (wordLength - 1));
-  const fixed = Math.max(min, Math.min(max, Math.round(value * scale)));
-  return fixed / scale;
-}
-
-function qAngle(value, lutWidth) {
-  return q(value, lutWidth - 3, lutWidth);
-}
 
 function ensureAudioContext() {
   const AudioEngine = window.AudioContext || window.webkitAudioContext;
@@ -459,59 +447,6 @@ function signedHex(value, width) {
   const modulo = 2 ** width;
   const unsigned = value < 0 ? modulo + value : value;
   return unsignedHex(unsigned, width);
-}
-
-function gcd(a, b) {
-  let x = Math.abs(a);
-  let y = Math.abs(b);
-  while (y !== 0) {
-    const next = x % y;
-    x = y;
-    y = next;
-  }
-  return x;
-}
-
-function fftMagnitudes(realSamples) {
-  const n = realSamples.length;
-  const re = [...realSamples];
-  const im = Array.from({ length: n }, () => 0);
-  for (let i = 1, j = 0; i < n; i += 1) {
-    let bit = n >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) {
-      [re[i], re[j]] = [re[j], re[i]];
-      [im[i], im[j]] = [im[j], im[i]];
-    }
-  }
-  for (let len = 2; len <= n; len <<= 1) {
-    const angleStep = (-2 * Math.PI) / len;
-    const half = len >> 1;
-    for (let start = 0; start < n; start += len) {
-      for (let k = 0; k < half; k += 1) {
-        const wr = Math.cos(angleStep * k);
-        const wi = Math.sin(angleStep * k);
-        const even = start + k;
-        const odd = even + half;
-        const tr = wr * re[odd] - wi * im[odd];
-        const ti = wr * im[odd] + wi * re[odd];
-        re[odd] = re[even] - tr;
-        im[odd] = im[even] - ti;
-        re[even] += tr;
-        im[even] += ti;
-      }
-    }
-  }
-  return Array.from({ length: n / 2 }, (_, index) => Math.hypot(re[index], im[index]) / n);
-}
-
-function gain(iterations) {
-  let k = 1;
-  for (let i = 0; i < iterations; i += 1) {
-    k *= 1 / Math.sqrt(1 + 2 ** (-2 * i));
-  }
-  return k;
 }
 
 function formatFrequency(value) {
@@ -669,146 +604,35 @@ function simulateOfdm() {
 
 function simulateDds() {
   const clockFrequencyMhz = Math.max(1, Number(ddsControls.clockFrequency.value));
-  ddsControls.clockFrequency.value = clockFrequencyMhz;
-  const clockFrequency = clockFrequencyMhz * 1e6;
-  const accBits = Math.max(8, Math.min(15, Number(ddsControls.accBits.value)));
+  const accBits = Math.max(8, Math.min(32, Number(ddsControls.accBits.value)));
   ddsControls.accBits.value = accBits;
-  const minDropped = Math.max(0, accBits - 10);
-  const maxDropped = Math.max(minDropped, accBits - 2);
-  ddsControls.droppedBits.min = minDropped;
-  ddsControls.droppedBits.max = maxDropped;
-  let droppedBits = Number(ddsControls.droppedBits.value);
-  droppedBits = Math.max(minDropped, Math.min(droppedBits, maxDropped));
+  ddsControls.droppedBits.min = Math.max(0, accBits - 12);
+  ddsControls.droppedBits.max = accBits - 2;
+  const droppedBits = Math.max(accBits - 12, Math.min(accBits - 2, Number(ddsControls.droppedBits.value)), 0);
   ddsControls.droppedBits.value = droppedBits;
-
-  const modulus = 2 ** accBits;
-  const maxPeriodSamples = 8192;
-  const minPhaseIncrement = Math.ceil(modulus / maxPeriodSamples);
-  ddsControls.phaseIncrement.min = minPhaseIncrement;
-  ddsControls.phaseIncrement.max = modulus - 1;
-  let phaseIncrement = Math.round(Number(ddsControls.phaseIncrement.value));
-  phaseIncrement = Math.max(minPhaseIncrement, Math.min(phaseIncrement, modulus - 1));
+  const romWordBits = Math.max(4, Math.min(16, Number(ddsControls.romWordBits.value)));
+  ddsControls.phaseIncrement.min = 1;
+  ddsControls.phaseIncrement.max = 2 ** accBits - 1;
+  const phaseIncrement = Math.max(1, Math.min(2 ** accBits - 1, Math.round(Number(ddsControls.phaseIncrement.value)) || 1));
   ddsControls.phaseIncrement.value = phaseIncrement;
-
-  const addressBits = accBits - droppedBits;
-  const romSize = 2 ** addressBits;
-  const romWordBits = Math.max(4, Math.min(10, Number(ddsControls.romWordBits.value)));
-  ddsControls.romWordBits.value = romWordBits;
-  const periodSamples = modulus / gcd(modulus, phaseIncrement);
-  const sampleCount = Math.max(128, periodSamples);
-  const normalizedFrequency = phaseIncrement / modulus;
-  const outputFrequency = clockFrequency * normalizedFrequency;
-  const clockPeriod = 1 / clockFrequency;
-  const amplitudeMax = 2 ** (romWordBits - 1) - 1;
-  const amplitudeMin = -(2 ** (romWordBits - 1));
-  const samples = [];
-
-  for (let n = 0; n < sampleCount; n += 1) {
-    const phase = (n * phaseIncrement) % modulus;
-    const address = Math.floor(phase / 2 ** droppedBits);
-    const ideal = Math.cos((2 * Math.PI * address) / romSize);
-    const output = Math.max(amplitudeMin, Math.min(amplitudeMax, Math.round(ideal * amplitudeMax)));
-    samples.push({
-      n,
-      phase,
-      address,
-      discarded: phase % 2 ** droppedBits,
-      output,
-      normalized: output / amplitudeMax,
-    });
-  }
-
-  ddsState = {
-    phaseIncrement,
-    clockFrequencyMhz,
-    clockFrequency,
-    clockPeriod,
-    outputFrequency,
-    accBits,
-    droppedBits,
-    addressBits,
-    romSize,
-    romWordBits,
-    sampleCount,
-    periodSamples,
-    maxPeriodSamples,
-    minPhaseIncrement,
-    amplitudeMax,
-    amplitudeMin,
-    samples,
-    normalizedFrequency,
-  };
-  ddsStep = Math.min(ddsStep, sampleCount - 1);
+  ddsState = TeachingModels.dds({clockFrequencyMhz, accBits, droppedBits, romWordBits, phaseIncrement});
+  ddsStep = Math.min(ddsStep, ddsState.sampleCount - 1);
   renderDds();
 }
 
 function simulate() {
-  const mode = cordicMode;
-  const architecture = controls.pipeline.checked ? "pipeline" : "iterative";
-  const iterations = Number(controls.iterations.value);
   const wordLength = Number(controls.wordLength.value);
   const fractionalBits = Math.min(Number(controls.fractionalBits.value), wordLength - 3);
   controls.fractionalBits.value = fractionalBits;
-  const lutWidth = Number(controls.lutWidth.value);
   const angleDeg = Number(controls.angle.value);
-  const targetRad = (angleDeg * Math.PI) / 180;
-  const x0 = Number(controls.inputX.value);
-  const y0 = Number(controls.inputY.value);
-  const k = gain(iterations);
-
-  let x = q(mode === "rotation" ? x0 * k : x0, fractionalBits, wordLength);
-  let y = q(mode === "rotation" ? y0 * k : y0, fractionalBits, wordLength);
-  let z = mode === "rotation" ? qAngle(targetRad, lutWidth) : 0;
-  const idealRotated = {
-    x: x0 * Math.cos(targetRad) - y0 * Math.sin(targetRad),
-    y: x0 * Math.sin(targetRad) + y0 * Math.cos(targetRad),
-  };
-
-  const rows = [
-    {
-      i: 0,
-      d: 0,
-      x,
-      y,
-      z,
-      error: mode === "rotation" ? Math.abs(z) : Math.abs(y),
-    },
-  ];
-
-  for (let i = 0; i < iterations; i += 1) {
-    const d = mode === "rotation" ? (z >= 0 ? 1 : -1) : (y >= 0 ? 1 : -1);
-    const shift = 2 ** -i;
-    const angle = qAngle(Math.atan(shift), lutWidth);
-    const nextX = mode === "rotation" ? x - d * y * shift : x + d * y * shift;
-    const nextY = mode === "rotation" ? y + d * x * shift : y - d * x * shift;
-    const nextZ = mode === "rotation" ? z - d * angle : z + d * angle;
-    x = q(nextX, fractionalBits, wordLength);
-    y = q(nextY, fractionalBits, wordLength);
-    z = qAngle(nextZ, lutWidth);
-    const vectorError =
-      mode === "rotation"
-        ? Math.hypot(x - idealRotated.x, y - idealRotated.y)
-        : Math.abs(y);
-    rows.push({ i: i + 1, d, x, y, z, error: vectorError });
-  }
-
-  state = {
-    mode,
-    architecture,
-    iterations,
-    wordLength,
-    fractionalBits,
-    lutWidth,
-    angleDeg,
-    targetRad,
-    x0,
-    y0,
-    k,
-    rows,
-    idealRotated,
-  };
-  frames = rows;
-  activeStep = Math.min(activeStep, iterations);
+  state = TeachingModels.cordic({
+    mode: cordicMode, architecture: controls.pipeline.checked ? "pipeline" : "iterative",
+    iterations: Number(controls.iterations.value), wordLength, fractionalBits,
+    lutWidth: Number(controls.lutWidth.value), angleDeg, targetRad: angleDeg * Math.PI / 180,
+    x0: Number(controls.inputX.value), y0: Number(controls.inputY.value),
+  });
+  frames = state.rows;
+  activeStep = Math.min(activeStep, state.iterations);
   renderAll();
 }
 
@@ -1269,14 +1093,14 @@ function drawDdsBlock(ctx, x, y, width, height, title, value, detail, color = "#
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = "rgba(167, 187, 183, 0.95)";
-  ctx.font = "800 12px Inter, sans-serif";
-  ctx.fillText(title.toUpperCase(), x + 14, y + 22);
+  ctx.font = `800 ${Math.min(12, (width-16)/(title.length*0.65))}px Inter, sans-serif`;
+  ctx.fillText(title.toUpperCase(), x + 8, y + 22);
   ctx.fillStyle = "#eef8f6";
-  ctx.font = "900 22px Inter, sans-serif";
-  ctx.fillText(value, x + 14, y + 54);
+  ctx.font = `900 ${Math.min(22, (width-16)/(String(value).length*0.65))}px Inter, sans-serif`;
+  ctx.fillText(value, x + 8, y + 54);
   ctx.fillStyle = "#c8f560";
-  ctx.font = "750 13px Inter, sans-serif";
-  ctx.fillText(detail, x + 14, y + 78);
+  ctx.font = `750 ${Math.min(13, (width-16)/(detail.length*0.59))}px Inter, sans-serif`;
+  ctx.fillText(detail, x + 8, y + 78);
 }
 
 function drawDdsArrow(ctx, fromX, fromY, toX, toY) {
@@ -1299,10 +1123,10 @@ function drawDdsArrow(ctx, fromX, fromY, toX, toY) {
 function drawDdsDiagram() {
   const { width, height } = resizeCanvas(ddsCanvas);
   const row = ddsState.samples[ddsStep] || ddsState.samples[0];
-  const blockW = Math.min(150, Math.max(116, width * 0.15));
+  const gap = Math.max(10, Math.min(24, width * 0.02));
+  const blockW = (width - 48 - 4 * gap) / 5;
   const blockH = 96;
-  const gap = Math.max(18, (width - 68 - blockW * 5) / 4);
-  const startX = 34;
+  const startX = 24;
   const y = height * 0.37;
   const blocks = Array.from({ length: 5 }, (_, index) => ({
     x: startX + index * (blockW + gap),
@@ -1411,7 +1235,7 @@ function drawDdsDiagram() {
     phaseBarY - 10,
   );
   ddsCtx.fillStyle = "#ffc857";
-  ddsCtx.fillText(`${ddsState.droppedBits} discarded LSBs = ${row.discarded}`, phaseBarX + keptW + 12, phaseBarY - 10);
+  ddsCtx.fillText(`${ddsState.droppedBits} discarded LSBs = ${row.discarded}`, phaseBarX, phaseBarY + 48);
 }
 
 function drawDdsTime() {
@@ -1472,75 +1296,47 @@ function drawDdsTime() {
 }
 
 function drawDdsSpectrum() {
-  const { width, height } = resizeCanvas(ddsCanvas);
-  const pad = { left: 64, right: 30, top: 42, bottom: 58 };
-  const w = width - pad.left - pad.right;
-  const h = height - pad.top - pad.bottom;
-  const samples = ddsState.samples.map((sample) => sample.normalized);
-  const magnitudes = fftMagnitudes(samples);
-  const peak = Math.max(...magnitudes, 1e-12);
-  const dbValues = magnitudes.map((mag) => 20 * Math.log10(Math.max(mag / peak, 1e-6)));
-  const floorDb = -90;
-  const xFor = (idx) => pad.left + (w * idx) / Math.max(1, dbValues.length - 1);
-  const yFor = (db) => pad.top + h - ((Math.max(floorDb, db) - floorDb) / -floorDb) * h;
-  const mainBin = dbValues.reduce((best, value, idx) => (value > dbValues[best] ? idx : best), 1);
-  const maxVisibleBins = 256;
-  const binStep = Math.max(1, Math.ceil(dbValues.length / maxVisibleBins));
-  const strongestBins = new Set(
-    dbValues
-      .map((db, idx) => ({ db, idx }))
-      .filter((bin) => bin.idx !== 0 && bin.idx !== mainBin)
-      .sort((a, b) => b.db - a.db)
-      .slice(0, 96)
-      .map((bin) => bin.idx),
-  );
-
-  ddsCtx.clearRect(0, 0, width, height);
-  ddsCtx.fillStyle = "#071013";
-  ddsCtx.fillRect(0, 0, width, height);
-
-  ddsCtx.strokeStyle = "rgba(199, 231, 226, 0.14)";
-  ddsCtx.lineWidth = 1;
+  const {width, height} = resizeCanvas(ddsCanvas);
+  const pad = {left: 65, right: 25, top: 62, bottom: 72};
+  const w = width - pad.left - pad.right, h = height - pad.top - pad.bottom;
+  const {db, carrier, spur, largestSpur} = ddsState.spectrum;
+  const floor = -120;
+  const xFor = i => pad.left + w * i / (db.length - 1);
+  const yFor = value => pad.top + h * Math.max(0, Math.min(1, value / floor));
+  ddsCtx.fillStyle = "#071013"; ddsCtx.fillRect(0, 0, width, height);
   ddsCtx.font = "700 12px Inter, sans-serif";
-  ddsCtx.fillStyle = "rgba(167, 187, 183, 0.92)";
-  for (let db = 0; db >= floorDb; db -= 15) {
-    const y = yFor(db);
-    ddsCtx.beginPath();
-    ddsCtx.moveTo(pad.left, y);
-    ddsCtx.lineTo(width - pad.right, y);
-    ddsCtx.stroke();
-    ddsCtx.fillText(`${db} dB`, 14, y + 4);
+  for (let value = 0; value >= floor; value -= 20) {
+    const y = yFor(value);
+    ddsCtx.strokeStyle = "rgba(199,231,226,.14)";
+    ddsCtx.beginPath(); ddsCtx.moveTo(pad.left, y); ddsCtx.lineTo(width-pad.right, y); ddsCtx.stroke();
+    ddsCtx.fillStyle = "#a7bbb7"; ddsCtx.fillText(`${value}`, 20, y+4);
   }
-
-  ddsCtx.strokeStyle = "rgba(238, 248, 246, 0.34)";
-  ddsCtx.beginPath();
-  ddsCtx.moveTo(pad.left, pad.top);
-  ddsCtx.lineTo(pad.left, height - pad.bottom);
-  ddsCtx.lineTo(width - pad.right, height - pad.bottom);
-  ddsCtx.stroke();
-
-  dbValues.forEach((db, idx) => {
-    if (idx % binStep !== 0 && idx !== mainBin && !strongestBins.has(idx)) return;
-    const x = xFor(idx);
-    const y = yFor(db);
-    ddsCtx.strokeStyle = idx === mainBin ? "#ffc857" : strongestBins.has(idx) ? "#ff6b5f" : "#48d6c8";
-    ddsCtx.lineWidth = idx === mainBin ? 4 : strongestBins.has(idx) ? 3 : 1.5;
-    ddsCtx.beginPath();
-    ddsCtx.moveTo(x, height - pad.bottom);
-    ddsCtx.lineTo(x, y);
-    ddsCtx.stroke();
-  });
-
-  ddsCtx.font = "750 15px Inter, sans-serif";
+  // Preserve the largest line in every display pixel; never skip a narrow spur.
+  const columns = Math.max(1, Math.floor(w));
+  const peaks = new Array(columns).fill(floor);
+  db.forEach((value, i) => {const p = Math.min(columns-1, Math.floor(i * columns / db.length)); peaks[p] = Math.max(peaks[p], value);});
+  ddsCtx.strokeStyle = "#48d6c8"; ddsCtx.lineWidth = 1;
+  peaks.forEach((value, i) => {ddsCtx.beginPath(); ddsCtx.moveTo(pad.left+i, yFor(floor)); ddsCtx.lineTo(pad.left+i, yFor(value)); ddsCtx.stroke();});
+  for (const [idx, color] of [[carrier,"#ffc857"],[spur,"#ff6b5f"]]) {
+    if (idx < 0 || (idx === spur && largestSpur < -180)) continue;
+    ddsCtx.strokeStyle = color; ddsCtx.lineWidth = 3;
+    ddsCtx.beginPath(); ddsCtx.moveTo(xFor(idx),yFor(floor)); ddsCtx.lineTo(xFor(idx),yFor(db[idx])); ddsCtx.stroke();
+    ddsCtx.fillStyle = color; ddsCtx.beginPath(); ddsCtx.arc(xFor(idx),yFor(db[idx]),4,0,2*Math.PI); ddsCtx.fill();
+  }
+  ddsCtx.font = "750 13px Inter, sans-serif";
   ddsCtx.fillStyle = "#ffc857";
-  ddsCtx.fillText(
-    `FFT ${samples.length} · exact period = ${ddsState.periodSamples} samples · Δf = ${formatFrequency(ddsState.clockFrequency / samples.length)}`,
-    pad.left,
-    height - 20,
-  );
-  ddsCtx.fillStyle = "rgba(167, 187, 183, 0.95)";
-  ddsCtx.fillText("frequency", width - 110, height - 20);
-  ddsCtx.fillText("relative magnitude", 12, pad.top - 16);
+  ddsCtx.fillText(`Carrier · ${formatFrequency(carrier * ddsState.clockFrequency / ddsState.sampleCount)}`, pad.left, 22);
+  ddsCtx.fillStyle = "#ff6b5f";
+  ddsCtx.fillText(largestSpur > -180 ? `Largest spur · ${largestSpur.toFixed(1)} dBc · ${formatFrequency(spur * ddsState.clockFrequency / ddsState.sampleCount)}` : "No spur above numerical floor", pad.left, 43);
+  ddsCtx.fillStyle = "#a7bbb7";
+  for (let tick = 0; tick <= 4; tick++) {
+    const x = pad.left+w*tick/4;
+    ddsCtx.textAlign = tick === 0 ? "left" : tick === 4 ? "right" : "center";
+    ddsCtx.fillText(formatFrequency(ddsState.clockFrequency*tick/8),x,height-pad.bottom+23);
+  }
+  ddsCtx.textAlign = "left";
+  ddsCtx.fillText("dBc",15, pad.top-14);
+  ddsCtx.fillText(`FFT ${ddsState.sampleCount} · ${ddsState.coherent ? "coherent sampling" : "Blackman–Harris window"}`,pad.left,height-20);
 }
 
 function renderTable() {
@@ -1575,25 +1371,25 @@ function renderBusDiagram() {
   const input = state.rows[stage];
   const output = state.rows[stage + 1] || input;
   const decision = output.d;
-  const dataFrac = state.fractionalBits;
-  const dataWidth = state.wordLength;
-  const angleFrac = state.lutWidth - 3;
+  const dataFrac = state.fractionalBits + 2;
+  const dataWidth = state.wordLength + 4;
+  const angleFrac = state.lutWidth - 1;
   const angleWidth = state.lutWidth;
-  const atanValue = qAngle(Math.atan(2 ** -stage), state.lutWidth);
-  const shiftedX = q(input.x * 2 ** -stage, dataFrac, dataWidth);
-  const shiftedY = q(input.y * 2 ** -stage, dataFrac, dataWidth);
+  const atanValue = state.table[stage] * Math.PI / 2 ** (state.lutWidth - 1);
+  const shiftedX = Math.floor(input.rawX / 2 ** stage) / 2 ** dataFrac;
+  const shiftedY = Math.floor(input.rawY / 2 ** stage) / 2 ** dataFrac;
   const xInfo = fixedInfo(input.x, dataFrac, dataWidth);
   const yInfo = fixedInfo(input.y, dataFrac, dataWidth);
-  const zInfo = fixedInfo(input.z, angleFrac, angleWidth);
-  const atanInfo = fixedInfo(atanValue, angleFrac, angleWidth);
+  const zInfo = fixedInfo(input.z / Math.PI, angleFrac, angleWidth);
+  const atanInfo = fixedInfo(atanValue / Math.PI, angleFrac, angleWidth);
   const outXInfo = fixedInfo(output.x, dataFrac, dataWidth);
   const outYInfo = fixedInfo(output.y, dataFrac, dataWidth);
-  const outZInfo = fixedInfo(output.z, angleFrac, angleWidth);
+  const outZInfo = fixedInfo(output.z / Math.PI, angleFrac, angleWidth);
 
   outputs.busDiagram.innerHTML = `
     ${busChip(`x_${stage}`, input.x.toFixed(5), xInfo, xInfo.q)}
     ${busChip(`y_${stage}`, input.y.toFixed(5), yInfo, yInfo.q)}
-    ${busChip(`z_${stage}`, `${radToDeg(input.z).toFixed(4)}°`, zInfo, zInfo.q)}
+    ${busChip(`z_${stage}`, `${radToDeg(input.z).toFixed(4)}°`, zInfo, `${zInfo.q} × π`)}
     <div class="datapath-core">
       <div class="datapath-block" data-help="busShift" tabindex="0">
         <span>x shifter >>> ${stage}</span>
@@ -1603,7 +1399,7 @@ function renderBusDiagram() {
       <div class="datapath-block" data-help="busDecision" tabindex="0">
         <span>d_${stage}</span>
         <strong>${decision > 0 ? "+1" : decision < 0 ? "-1" : "0"}</strong>
-        <code>${state.mode === "rotation" ? "sign(z_i)" : "sign(y_i)"}</code>
+        <code>${state.mode === "rotation" ? "sign(z_i)" : "+1 if y_i < 0"}</code>
       </div>
       <div class="datapath-block" data-help="busShift" tabindex="0">
         <span>y shifter >>> ${stage}</span>
@@ -1611,10 +1407,10 @@ function renderBusDiagram() {
         <code>${fixedInfo(shiftedY, dataFrac, dataWidth).hex}</code>
       </div>
     </div>
-    ${busChip(`LUT atan(${stage})`, `${radToDeg(atanValue).toFixed(4)}°`, atanInfo, atanInfo.q)}
+    ${busChip(`LUT atan(${stage})`, `${radToDeg(atanValue).toFixed(4)}°`, atanInfo, `${atanInfo.q} × π`)}
     ${busChip(`x_${stage + 1}`, output.x.toFixed(5), outXInfo, outXInfo.q)}
     ${busChip(`y_${stage + 1}`, output.y.toFixed(5), outYInfo, outYInfo.q)}
-    ${busChip(`z_${stage + 1}`, `${radToDeg(output.z).toFixed(4)}°`, outZInfo, outZInfo.q)}
+    ${busChip(`z_${stage + 1}`, `${radToDeg(output.z).toFixed(4)}°`, outZInfo, `${outZInfo.q} × π`)}
     <p class="datapath-note">${
       state.architecture === "pipeline"
         ? `This block shows elementary cell ${stage}: the pipeline architecture instantiates and connects ${state.iterations} cells like this.`
@@ -1628,7 +1424,7 @@ function renderMetrics() {
   const angleError =
     state.mode === "rotation"
       ? Math.abs(radToDeg(row.z))
-      : Math.abs(radToDeg(Math.atan2(state.y0, state.x0) - row.z));
+      : Math.abs(radToDeg(Math.atan2(Math.sin(Math.atan2(state.y0, state.x0) - row.z), Math.cos(Math.atan2(state.y0, state.x0) - row.z))));
   const vectorError =
     state.mode === "rotation"
       ? Math.hypot(row.x - state.idealRotated.x, row.y - state.idealRotated.y)
@@ -1639,353 +1435,43 @@ function renderMetrics() {
   outputs.metricGain.textContent = state.k.toFixed(5);
 }
 
+function downloadTeaching(lab, kind) {
+  const current = lab === "dds" ? ddsState : state;
+  const generated = current.generated || (current.generated = TeachingVHDL[lab](current));
+  const blob = new Blob([generated[kind]], {type: "text/plain;charset=utf-8"});
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = kind === "tb" ? generated.tbFilename : generated.filename;
+  anchor.hidden = true;
+  document.body.append(anchor);
+  anchor.click(); anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
 function renderVhdl() {
-  const modeName = state.mode === "rotation" ? "rotation" : "vectoring";
-  const architectureName = state.architecture === "pipeline" ? "pipeline" : "iterative";
-  const decisionBlock =
-    state.mode === "rotation"
-      ? `if z_i >= 0 then
-      d_i := 1;
-    else
-      d_i := -1;
-    end if;`
-      : `if y_i >= 0 then
-      d_i := 1;
-    else
-      d_i := -1;
-    end if;`;
-  const positiveBranch =
-    state.mode === "rotation"
-      ? {
-          x: "x_i - shift_right(y_i, shift_i)",
-          y: "y_i + shift_right(x_i, shift_i)",
-          z: "z_i - atan_i",
-        }
-      : {
-          x: "x_i + shift_right(y_i, shift_i)",
-          y: "y_i - shift_right(x_i, shift_i)",
-          z: "z_i + atan_i",
-        };
-  const negativeBranch =
-    state.mode === "rotation"
-      ? {
-          x: "x_i + shift_right(y_i, shift_i)",
-          y: "y_i - shift_right(x_i, shift_i)",
-          z: "z_i + atan_i",
-        }
-      : {
-          x: "x_i - shift_right(y_i, shift_i)",
-          y: "y_i + shift_right(x_i, shift_i)",
-          z: "z_i - atan_i",
-        };
-  const atanEntries = Array.from({ length: state.iterations }, (_, i) => {
-    const atanValue = qAngle(Math.atan(2 ** -i), state.lutWidth);
-    const raw = fixedInfo(atanValue, state.lutWidth - 3, state.lutWidth).raw;
-    return `    ${i} => to_signed(${raw}, ANGLE_WIDTH)`;
-  }).join(",\n");
-  const atanTable = `  type atan_array is array (0 to ITERATIONS-1) of signed(ANGLE_WIDTH-1 downto 0);
-  constant atan_table : atan_array := (
-${atanEntries}
-  );`;
-  const vhdlContext = `library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;`;
-
-  const cellVhdl = `${vhdlContext}
-
-entity cordic_cell_${modeName} is
-  generic (
-    WORD_LENGTH : positive := ${state.wordLength};
-    ANGLE_WIDTH : positive := ${state.lutWidth}
-  );
-  port (
-    x_i     : in  signed(WORD_LENGTH-1 downto 0);
-    y_i     : in  signed(WORD_LENGTH-1 downto 0);
-    z_i     : in  signed(ANGLE_WIDTH-1 downto 0);
-    atan_i  : in  signed(ANGLE_WIDTH-1 downto 0);
-    shift_i : in  natural;
-    x_o     : out signed(WORD_LENGTH-1 downto 0);
-    y_o     : out signed(WORD_LENGTH-1 downto 0);
-    z_o     : out signed(ANGLE_WIDTH-1 downto 0)
-  );
-end entity;
-
-${vhdlContext}
-
-architecture combinational of cordic_cell_${modeName} is
-begin
-  process(all)
-    variable d_i : integer range -1 to 1;
-  begin
-    ${decisionBlock}
-
-    if d_i = 1 then
-      x_o <= ${positiveBranch.x};
-      y_o <= ${positiveBranch.y};
-      z_o <= ${positiveBranch.z};
-    else
-      x_o <= ${negativeBranch.x};
-      y_o <= ${negativeBranch.y};
-      z_o <= ${negativeBranch.z};
-    end if;
-  end process;
-end architecture;`;
-
-  const iterativeVhdl = `${vhdlContext}
-
-entity cordic_${modeName}_iterative is
-  generic (
-    WORD_LENGTH : positive := ${state.wordLength};
-    FRAC_BITS   : natural  := ${state.fractionalBits};
-    ANGLE_WIDTH : positive := ${state.lutWidth};
-    ITERATIONS  : positive := ${state.iterations}
-  );
-  port (
-    clk    : in  std_logic;
-    rst    : in  std_logic;
-    start  : in  std_logic;
-    x_in   : in  signed(WORD_LENGTH-1 downto 0);
-    y_in   : in  signed(WORD_LENGTH-1 downto 0);
-    z_in   : in  signed(ANGLE_WIDTH-1 downto 0);
-    busy   : out std_logic;
-    done   : out std_logic;
-    x_out  : out signed(WORD_LENGTH-1 downto 0);
-    y_out  : out signed(WORD_LENGTH-1 downto 0);
-    z_out  : out signed(ANGLE_WIDTH-1 downto 0)
-  );
-end entity;
-
-${vhdlContext}
-
-architecture rtl of cordic_${modeName}_iterative is
-${atanTable}
-  signal x_reg, y_reg : signed(WORD_LENGTH-1 downto 0);
-  signal z_reg        : signed(ANGLE_WIDTH-1 downto 0);
-  signal x_next, y_next : signed(WORD_LENGTH-1 downto 0);
-  signal z_next         : signed(ANGLE_WIDTH-1 downto 0);
-  signal stage_index    : natural range 0 to ITERATIONS-1 := 0;
-  signal running        : std_logic := '0';
-begin
-  elementary_cell : entity work.cordic_cell_${modeName}
-    generic map (
-      WORD_LENGTH => WORD_LENGTH,
-      ANGLE_WIDTH => ANGLE_WIDTH
-    )
-    port map (
-      x_i     => x_reg,
-      y_i     => y_reg,
-      z_i     => z_reg,
-      atan_i  => atan_table(stage_index),
-      shift_i => stage_index,
-      x_o     => x_next,
-      y_o     => y_next,
-      z_o     => z_next
-    );
-
-  process(clk)
-  begin
-    if rising_edge(clk) then
-      if rst = '1' then
-        x_reg <= (others => '0');
-        y_reg <= (others => '0');
-        z_reg <= (others => '0');
-        stage_index <= 0;
-        running <= '0';
-        done <= '0';
-      elsif start = '1' and running = '0' then
-        x_reg <= x_in;
-        y_reg <= y_in;
-        z_reg <= z_in;
-        stage_index <= 0;
-        running <= '1';
-        done <= '0';
-      elsif running = '1' then
-        x_reg <= x_next;
-        y_reg <= y_next;
-        z_reg <= z_next;
-
-        if stage_index = ITERATIONS-1 then
-          running <= '0';
-          done <= '1';
-        else
-          stage_index <= stage_index + 1;
-          done <= '0';
-        end if;
-      else
-        done <= '0';
-      end if;
-    end if;
-  end process;
-
-  busy <= running;
-  x_out <= x_reg;
-  y_out <= y_reg;
-  z_out <= z_reg;
-end architecture;`;
-
-  const pipelineVhdl = `${vhdlContext}
-
-entity cordic_${modeName}_pipeline is
-  generic (
-    WORD_LENGTH : positive := ${state.wordLength};
-    FRAC_BITS   : natural  := ${state.fractionalBits};
-    ANGLE_WIDTH : positive := ${state.lutWidth};
-    ITERATIONS  : positive := ${state.iterations}
-  );
-  port (
-    clk   : in  std_logic;
-    rst   : in  std_logic;
-    x_in  : in  signed(WORD_LENGTH-1 downto 0);
-    y_in  : in  signed(WORD_LENGTH-1 downto 0);
-    z_in  : in  signed(ANGLE_WIDTH-1 downto 0);
-    x_out : out signed(WORD_LENGTH-1 downto 0);
-    y_out : out signed(WORD_LENGTH-1 downto 0);
-    z_out : out signed(ANGLE_WIDTH-1 downto 0)
-  );
-end entity;
-
-${vhdlContext}
-
-architecture structural of cordic_${modeName}_pipeline is
-${atanTable}
-  type data_array is array (0 to ITERATIONS) of signed(WORD_LENGTH-1 downto 0);
-  type angle_array is array (0 to ITERATIONS) of signed(ANGLE_WIDTH-1 downto 0);
-  signal x_stage, y_stage : data_array;
-  signal z_stage          : angle_array;
-  signal x_cell, y_cell   : data_array;
-  signal z_cell           : angle_array;
-begin
-  x_stage(0) <= x_in;
-  y_stage(0) <= y_in;
-  z_stage(0) <= z_in;
-
-  stages : for i in 0 to ITERATIONS-1 generate
-  begin
-    cell_i : entity work.cordic_cell_${modeName}
-      generic map (
-        WORD_LENGTH => WORD_LENGTH,
-        ANGLE_WIDTH => ANGLE_WIDTH
-      )
-      port map (
-        x_i     => x_stage(i),
-        y_i     => y_stage(i),
-        z_i     => z_stage(i),
-        atan_i  => atan_table(i),
-        shift_i => i,
-        x_o     => x_cell(i+1),
-        y_o     => y_cell(i+1),
-        z_o     => z_cell(i+1)
-      );
-
-    stage_register : process(clk)
-    begin
-      if rising_edge(clk) then
-        if rst = '1' then
-          x_stage(i+1) <= (others => '0');
-          y_stage(i+1) <= (others => '0');
-          z_stage(i+1) <= (others => '0');
-        else
-          x_stage(i+1) <= x_cell(i+1);
-          y_stage(i+1) <= y_cell(i+1);
-          z_stage(i+1) <= z_cell(i+1);
-        end if;
-      end if;
-    end process;
-  end generate;
-
-  x_out <= x_stage(ITERATIONS);
-  y_out <= y_stage(ITERATIONS);
-  z_out <= z_stage(ITERATIONS);
-end architecture;`;
-
-  outputs.vhdlCode.textContent = `-- CORDIC ${modeName} (${architectureName} architecture)
--- Current configuration:
---   x/y data: format (${state.wordLength},${state.fractionalBits})
---   z angles/atan LUT: format (${state.lutWidth},${state.lutWidth - 3})
---   Iterations: ${state.iterations}
---   Architecture: ${architectureName}
--- The elementary cell is always defined. The selected top level either
--- reuses one cell over N cycles or instantiates and connects N cells.
-
-${cellVhdl}
-
-${state.architecture === "pipeline" ? pipelineVhdl : iterativeVhdl}`;
+  if (state.generated) return;
+  state.generated = TeachingVHDL.cordic(state);
+  outputs.vhdlCode.textContent = state.generated.source;
+  document.querySelector("#cordicTbCode").textContent = state.generated.tb;
+  document.querySelector("#vhdlCaption").textContent = `${state.mode} · ${state.architecture} · ${state.iterations + 1}-clock latency · x/y internal (${state.wordLength + 4},${state.fractionalBits + 2}), output (${state.wordLength + 2},${state.fractionalBits}) · angle internal ${state.lutWidth} bits, output ${state.lutWidth - 2} bits. Core includes gain K; rotation plots pre-scale x/y by 1/K. Pre-rotation covers all quadrants.`;
 }
 
 function renderDdsVhdl() {
-  const sampleEntries = Array.from({ length: ddsState.romSize }, (_, address) => {
-    const value = Math.max(
-      ddsState.amplitudeMin,
-      Math.min(
-        ddsState.amplitudeMax,
-        Math.round(Math.cos((2 * Math.PI * address) / ddsState.romSize) * ddsState.amplitudeMax),
-      ),
-    );
-    return `      ${address} => to_signed(${value}, ROM_WORD_BITS)`;
-  });
-  ddsOutputs.vhdlCode.textContent = `-- Direct Digital Synthesizer
--- Current configuration:
---   Clock frequency: ${formatFrequency(ddsState.clockFrequency)}
---   Output frequency: ${formatFrequency(ddsState.outputFrequency)}
---   Phase increment: ${ddsState.phaseIncrement}
---   Accumulator width: ${ddsState.accBits} bits
---   Quantizer dropped bits: ${ddsState.droppedBits}
---   ROM address width: ${ddsState.addressBits} bits
---   ROM word width: ${ddsState.romWordBits} bits
-
-library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
-entity dds_basic is
-  generic (
-    ACC_BITS      : positive := ${ddsState.accBits};
-    PHASE_DROP    : natural  := ${ddsState.droppedBits};
-    ROM_WORD_BITS : positive := ${ddsState.romWordBits};
-    PHASE_INC     : natural  := ${ddsState.phaseIncrement}
-  );
-  port (
-    clk      : in  std_logic;
-    rst      : in  std_logic;
-    enable   : in  std_logic;
-    phase_o  : out unsigned(ACC_BITS-1 downto 0);
-    addr_o   : out unsigned(ACC_BITS-PHASE_DROP-1 downto 0);
-    sample_o : out signed(ROM_WORD_BITS-1 downto 0)
-  );
-end entity;
-
-architecture rtl of dds_basic is
-  constant ADDR_BITS : positive := ACC_BITS - PHASE_DROP;
-  subtype rom_word_t is signed(ROM_WORD_BITS-1 downto 0);
-  type rom_t is array (0 to 2**ADDR_BITS - 1) of rom_word_t;
-
-  -- One full cosine period quantized to ROM_WORD_BITS.
-  constant COS_ROM : rom_t := (
-${sampleEntries.join(",\n")}
-  );
-
-  signal phase_acc : unsigned(ACC_BITS-1 downto 0) := (others => '0');
-  signal rom_addr  : unsigned(ADDR_BITS-1 downto 0);
-begin
-  process(clk)
-  begin
-    if rising_edge(clk) then
-      if rst = '1' then
-        phase_acc <= (others => '0');
-      elsif enable = '1' then
-        phase_acc <= phase_acc + to_unsigned(PHASE_INC, ACC_BITS);
-      end if;
-    end if;
-  end process;
-
-  rom_addr <= phase_acc(ACC_BITS-1 downto PHASE_DROP);
-  sample_o <= COS_ROM(to_integer(rom_addr));
-  phase_o <= phase_acc;
-  addr_o <= rom_addr;
-end architecture;`;
+  if (ddsState.generated) return;
+  ddsState.generated = TeachingVHDL.dds(ddsState);
+  ddsOutputs.vhdlCode.textContent = ddsState.generated.source;
+  document.querySelector("#ddsTbCode").textContent = ddsState.generated.tb;
+  document.querySelector("#ddsVhdlCaption").textContent = `N = ${ddsState.accBits}, P = ${ddsState.addressBits}, M = ${ddsState.romWordBits} · literal cosine ROM · one-clock phase-to-output latency. The diagram pairs each ROM address with the sample registered at the next edge.`;
 }
 
 function renderDds() {
+  const sp = ddsState.spectrum;
+  document.querySelector("#ddsLargestSpur").textContent = sp.largestSpur > -180 ? `${sp.largestSpur.toFixed(1)} dBc` : "Below numerical floor";
+  document.querySelector("#ddsSpurRule").textContent = `≈ −${(6.02 * ddsState.addressBits).toFixed(1)} dBc`;
+  document.querySelector("#ddsAmplitudeSnr").textContent = `≈ ${(6.02 * ddsState.romWordBits + 1.76).toFixed(1)} dB SNR`;
+  document.querySelector("#ddsResolution").textContent = ddsState.resolution < 1 ? `${ddsState.resolution.toPrecision(4)} Hz` : formatFrequency(ddsState.resolution);
+  document.querySelector("#ddsSpectrumNote").textContent = `${!ddsState.coherent && Math.min(ddsState.normalizedFrequency, 1-ddsState.normalizedFrequency)*ddsState.sampleCount < 6 ? "Carrier too close to DC to resolve spurs reliably at this FFT length. " : ""}${ddsState.sampleCount} samples · ${ddsState.coherent ? "coherent FFT (no window)" : "Blackman–Harris window; carrier main lobe excluded from the spur search, nearby spurs may be unresolved"}. ${ddsState.truncationSpurs ? "Phase truncation is active." : "No phase-truncation spurs: all discarded bits stay zero; amplitude-quantization spurs may remain."} Rules of thumb are approximate; amplitude SNR is not a per-bin floor.`;
   const row = ddsState.samples[ddsStep] || ddsState.samples[0];
   ddsOutputs.clockFrequency.textContent = `${ddsState.clockFrequencyMhz.toFixed(3)} MHz`;
   ddsOutputs.phaseIncrement.textContent = ddsState.phaseIncrement;
@@ -2220,6 +1706,8 @@ resetButtons.ofdm.addEventListener("click", () => {
 });
 
 resetButtons.dds.addEventListener("click", () => {
+  ddsControls.droppedBits.min = 0;
+  ddsControls.droppedBits.max = 30;
   applyControlDefaults(ddsControls, defaultControls.dds);
   ddsStep = 0;
   simulateDds();
@@ -2342,3 +1830,8 @@ simulateDds();
 window.addEventListener("hashchange", () => setLab(labFromHash()));
 setLab(labFromHash());
 requestAnimationFrame(tick);
+
+for (const lab of ["dds", "cordic"]) {
+  document.querySelector(`#${lab}Download`).addEventListener("click", () => downloadTeaching(lab, "source"));
+  document.querySelector(`#${lab}DownloadTb`).addEventListener("click", () => downloadTeaching(lab, "tb"));
+}

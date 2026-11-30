@@ -9,7 +9,7 @@ The app includes a visual CORDIC lab with:
 - Geometric visualization of the iterations and angle-steps view.
 - Internal register trace for `x`, `y`, `z`, and decision `d_i`.
 - Error-vs-iterations plot.
-- Teaching-oriented VHDL fragment parameterized by the selected configuration.
+- Downloadable two-process CORDIC RTL and a bit-true, self-checking testbench for the selected mode and architecture.
 
 It also includes an OFDM lab with:
 
@@ -24,8 +24,8 @@ It also includes a DDS lab with:
 - Controls for clock frequency, phase increment, accumulator width, phase truncation, and cosine-ROM word width.
 - Datapath diagram for `input -> accumulator -> quantizer -> cosine ROM -> output`, showing current bus values.
 - Time-domain cosine output view, limited to a readable number of periods.
-- Coherent FFT spectrum view over exact accumulator periods to inspect quantization and phase-truncation spurs.
-- Teaching-oriented VHDL for the parameterized DDS accumulator, quantizer, and cosine ROM.
+- Long FFT spectrum (16384–65536 samples), coherent when possible or Blackman–Harris windowed, with carrier and largest-spur markers, spur/SNR estimates and frequency resolution.
+- Downloadable DDS RTL with a literal cosine ROM and a self-checking testbench.
 
 It also includes a FIR lab with:
 
@@ -278,3 +278,54 @@ unrecognized fragments open CORDIC. These links also work with a local copy.
 Code is licensed under the MIT License.
 
 Educational content, explanations, text, diagrams, and visualizations are licensed under Creative Commons Attribution 4.0 International (CC BY 4.0). Please cite Vicente Baena when reusing or adapting this material.
+
+
+## DDS and CORDIC HDL
+
+Both labs provide `Download VHDL` and `Download testbench`, with the same
+buttons as FIR. RTL is **VHDL-93 compatible**, with `numeric_std`, vector ports,
+literal tables, and `comb` / `sinc` processes with synchronous active-high reset.
+The new DDS and CORDIC testbenches require **VHDL-2008** for `std.env.stop`.
+Compile the block first, then the testbench, and run until completion in Vivado.
+FIR retains its existing VHDL-93-compatible testbench.
+
+DDS supports accumulator widths N up to 32 bits, P = N − D address bits up to
+12, and ROM word widths M up to 16. Its output is a registered cosine of the
+**old** accumulator value. The testbench checks 20000 samples and counts wraps
+with an N+1-bit unsigned sum, including 32-bit increments above the integer range.
+A coherent FFT uses an integer number of exact phase periods. Otherwise the
+spectrum uses a four-term Blackman–Harris window and excludes the carrier main
+lobe from the spur search; nearby spurs may be unresolved. A carrier close to DC
+can require more than 65536 samples for reliable spur measurement.
+
+For N = 32, increment = 901 × 65536, M = 16 and 65536 samples:
+
+| ROM address bits P | Largest spur |
+| --- | --- |
+| 8 | −48.13 dBc |
+| 12 | −72.19 dBc |
+
+The phase-truncation estimate −6.02P dBc is approximate. If the increment is
+an exact multiple of 2^D, no phase-truncation spurs occur; amplitude-quantization
+spurs may remain. The amplitude estimate 6.02M + 1.76 dB is an integrated SNR,
+not a per-bin spectrum floor. Increasing N chiefly improves tuning resolution.
+
+CORDIC x/y inputs use (W,F); internal registers use (W+4,F+2), and outputs
+retain the two growth MSBs, using (W+2,F). L denotes the **internal** angle/LUT
+width, with angle LSB π/2^(L−1). External angle ports use L−2 bits with LSB
+π/2^(L−3). All outputs drop the two guard LSBs. The register trace and datapath
+show the internal guarded values. Input pre-rotation covers all quadrants.
+The hardware includes growth K; the rotation visualization pre-scales its inputs
+by 1/K, and the generated testbench uses those quantized input values for the
+current example. Pipeline latency is N+1 clocks (input stage plus N cells).
+The iterative cell uses the same latency, ignores start while busy and pulses
+valid for one clock. The testbench compares exact signed results and reports
+maximum error against the ideal K-scaled result. The iteration bound excludes
+input, table, shift and output quantization; a zero vector has no defined angle.
+
+Developer checks: `node tests/teaching.test.cjs`. With GHDL available (or selected
+via `GHDL`), the tests analyze RTL as VHDL-93, run the VHDL-2008 testbenches and
+synthesize both CORDIC modes/architectures and DDS, including narrow/wide formats,
+zero vectors and the numerical reference cases. The vectoring reference
+(W=16, F=15, L=18, N=12) has maximum angular error about 5.74e−4 rad, versus the
+iteration bound 4.88e−4 rad and output angle LSB 9.59e−5 rad.
