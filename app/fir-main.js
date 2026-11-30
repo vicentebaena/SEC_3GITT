@@ -31,9 +31,9 @@
     controls.fp.max=c.halfBand?.49:.98;controls.fs.disabled=c.halfBand;controls.symmetry.disabled=c.halfBand;
     for(const [k,el] of Object.entries(controls)){if(el.type==='checkbox')el.checked=c[k];else if(el.type!=='number'||el!==document.activeElement)el.value=c[k];}
     generated=FIRVHDL.generate(model);
-    $('firPackageCode').textContent=generated.packageSource;$('firVhdlCode').textContent=generated.source;$('firTbCode').textContent=generated.testbench;
+    $('firVhdlCode').textContent=generated.source;$('firTbCode').textContent=generated.testbench;
     $('firCompilerNote').hidden=!(c.symmetry||c.halfBand);
-    $('firVhdlCaption').textContent=`${c.structure==='direct'?'Direct':'Transposed'} form · ${c.n} taps · Bₓ=${c.bx}, Bᵦ=${c.bb} · ${model.bound.width}-bit accumulator · generic coefficients (gain scale S=${model.scale.toFixed(3)}). Requires fir_types.vhd; N and the accumulator width follow COEFS automatically.`;
+    $('firVhdlCaption').textContent=`${c.structure==='direct'?'Direct':'Transposed'} form · ${c.n} taps · Bₓ=${c.bx}, Bᵦ=${c.bb} · ${model.bound.width}-bit accumulator · internal coefficient signal b (gain scale S=${model.scale.toFixed(3)}). No support package. After editing b manually, check BB, N and AW and mirror the taps in the testbench.`;
     render();
   }
   const text=(s,x,y,color='#a7bbb7',size=13)=>{ctx.fillStyle=color;ctx.font=`600 ${size}px Inter, sans-serif`;ctx.fillText(s,x,y);};
@@ -130,8 +130,8 @@
     if(view==='response')response(rect.width,rect.height);else if(view==='impulse')impulse(rect.width,rect.height);else diagram(rect.width,rect.height);
   }
   function download(kind){
-    const data=kind==='package'?generated.packageSource:kind==='tb'?generated.testbench:generated.source;
-    const filename=kind==='package'?'fir_types':kind==='tb'?`tb_${generated.name}`:generated.name;
+    const data=kind==='tb'?generated.testbench:generated.source;
+    const filename=kind==='tb'?`tb_${generated.name}`:generated.name;
     const blob=new Blob([data],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
     a.href=url;a.download=filename+'.vhd';a.hidden=true;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
@@ -147,7 +147,7 @@
   });
   document.querySelectorAll('.fir-view-tab').forEach(tab=>tab.addEventListener('click',()=>{view=tab.dataset.firView;render();}));
   for(const event of ['mouseover','focusin'])$('firLab').addEventListener(event,e=>{const node=e.target.closest('[data-fir-help]');if(node)showHelp(node.dataset.firHelp);});
-  $('firDownloadPackage').addEventListener('click',()=>download('package'));$('firDownload').addEventListener('click',()=>download('source'));$('firDownloadTb').addEventListener('click',()=>download('tb'));
+  $('firDownload').addEventListener('click',()=>download('source'));$('firDownloadTb').addEventListener('click',()=>download('tb'));
   window.addEventListener('resize',()=>{if(!$('firLab').hidden)render();});
   window.FIRLab={render,showHelp:()=>showHelp('structure')};
   update();

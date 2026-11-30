@@ -3,96 +3,11 @@
   function integerLines(values,indent='    '){
     const lines=[];for(let k=0;k<values.length;k+=8)lines.push(indent+values.slice(k,k+8).join(', '));return lines.join(',\n');
   }
-  const packageSource=`-- VHDL-93 compatible. Compile this package before the FIR and testbench.
-library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
-package fir_types is
-  type coefficient_array_t is array (natural range <>) of integer;
-  function ceil_log2(value : natural) return natural;
-  function accumulator_width(coefficients : coefficient_array_t; input_bits : positive) return positive;
-  function coefficient_fits(value : integer; bits : positive) return boolean;
-end fir_types;
-
-package body fir_types is
-  function ceil_log2(value : natural) return natural is
-    variable remaining : natural := value;
-    variable bits : natural := 0;
-  begin
-    if remaining > 0 then remaining := remaining - 1; end if;
-    while remaining > 0 loop
-      bits := bits + 1;
-      remaining := remaining / 2;
-    end loop;
-    return bits;
-  end function;
-
-  function integer_width return positive is
-    variable remaining : natural := integer'high;
-    variable bits : positive := 1;
-  begin
-    while remaining > 0 loop
-      bits := bits + 1;
-      remaining := remaining / 2;
-    end loop;
-    return bits;
-  end function;
-
-  function coefficient_fits(value : integer; bits : positive) return boolean is
-    variable remaining : natural;
-  begin
-    if value < 0 then remaining := -(value + 1); else remaining := value; end if;
-    for k in 1 to bits-1 loop
-      remaining := remaining / 2;
-    end loop;
-    return remaining = 0;
-  end function;
-
-  function accumulator_width(coefficients : coefficient_array_t; input_bits : positive) return positive is
-    constant SUM_BITS : positive := integer_width + ceil_log2(coefficients'length) + 1;
-    variable total : unsigned(SUM_BITS-1 downto 0) := (others => '0');
-    variable item : signed(SUM_BITS-1 downto 0);
-    variable width : positive := input_bits;
-    variable nonpositive : boolean := true;
-    variable endpoint_bit : boolean;
-  begin
-    assert coefficients'length >= 2 report "FIR requires at least two coefficients" severity failure;
-    for k in coefficients'range loop
-      item := to_signed(coefficients(k), SUM_BITS);
-      if item < 0 then total := total + unsigned(-item); else total := total + unsigned(item); end if;
-      if coefficients(k) > 0 then nonpositive := false; end if;
-    end loop;
-    if total = 0 then return 1; end if;
-    -- Wide constant arithmetic avoids overflowing the host integer type.
-    endpoint_bit := nonpositive and ((total and (total - 1)) = 0);
-    total := total - 1;
-    while total /= 0 loop
-      width := width + 1;
-      total := shift_right(total, 1);
-    end loop;
-    -- All-nonpositive taps can attain the positive power-of-two endpoint.
-    if endpoint_bit then width := width + 1; end if;
-    return width;
-  end function;
-end fir_types;
-`;
-  function coefficientBank(){return `  type coef_t is array (0 to N-1) of signed(BB-1 downto 0);
-  function signed_coefficients return coef_t is
-    variable result : coef_t;
-    variable source_index : natural;
-  begin
-    for k in 0 to N-1 loop
-      if COEFS'ascending then source_index := COEFS'left + k;
-      else source_index := COEFS'left - k;
-      end if;
-      assert coefficient_fits(COEFS(source_index), BB)
-        report "Coefficient does not fit BB bits" severity failure;
-      result(k) := to_signed(COEFS(source_index), BB);
-    end loop;
-    return result;
-  end function;
-  constant b : coef_t := signed_coefficients;`;
+  function coefficientBank(m, declaration='signal'){
+    return `  type coef_t is array (0 to N-1) of signed(BB-1 downto 0);
+  ${declaration} b : coef_t := (             -- N taps, (BB,0)
+${integerLines(m.integers.map(x=>`to_signed(${x}, BB)`))}
+  ); -- fixed coefficients; no runtime loading port`;
   }
   function generate(m){
     const c=m.config,n=c.n,bx=c.bx,bb=c.bb,direct=c.structure==='direct',name=direct?'fir_direct':'fir_transposed';
@@ -105,7 +20,7 @@ end fir_types;
   signal x_r : signed(BX-1 downto 0);  -- input register
   signal s   : sum_t;                 -- partial sums (registers)
   signal p_s : sum_t;                 -- next partial sums`;
-    const comb=direct?`  comb: process (x_r, xd)
+    const comb=direct?`  comb: process (x_r, xd, b)
     variable acc : signed(AW-1 downto 0);
   begin
     p_xd(0) <= x_r;
@@ -117,7 +32,7 @@ end fir_types;
       acc := acc + resize(xd(k-1) * b(k), AW);
     end loop;
     p_y <= acc;
-  end process;`:`  comb: process (x_r, s)
+  end process;`:`  comb: process (x_r, s, b)
   begin
     p_s(N-1) <= resize(x_r * b(N-1), AW);     -- last cell: product only
     for k in 0 to N-2 loop
@@ -132,32 +47,27 @@ end fir_types;
         xd  <= p_xd;
         y_r <= p_y;`:`        x_r <= signed(x);
         s   <= p_s;`;
-    const source=`-- VHDL-93 compatible. Compile fir_types.vhd first.
+    const source=`-- VHDL-93 compatible. Self-contained FIR; no support package.
+-- To edit taps, change signal b below and check BB, N and AW.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
-use work.fir_types.all;
 
 entity ${name} is
-  generic (
-    BX    : positive := ${bx};
-    BB    : positive := ${bb};
-    COEFS : coefficient_array_t := (
-${integerLines(m.integers,'      ')}
-    )
-  );
   port (
-    clk   : in  std_logic;
-    reset : in  std_logic;
-    x     : in  std_logic_vector(BX-1 downto 0); -- input, (BX,0)
-    y     : out std_logic_vector(accumulator_width(COEFS, BX)-1 downto 0) -- full precision
+    clk   : in  std_logic;                     -- 1 bit, clock
+    reset : in  std_logic;                     -- 1 bit, synchronous active high
+    x     : in  std_logic_vector(${bx-1} downto 0); -- input, (${bx},0)
+    y     : out std_logic_vector(${m.bound.width-1} downto 0) -- full precision, ${m.bound.width} bits
   );
 end ${name};
 
 architecture rtl of ${name} is
-  constant N  : positive := COEFS'length;
-  constant AW : positive := accumulator_width(COEFS, BX);
-${coefficientBank()}
+  constant BX : positive := ${bx};
+  constant BB : positive := ${bb};
+  constant N  : positive := ${n};
+  constant AW : positive := ${m.bound.width};
+${coefficientBank(m)}
 ${declarations}
 begin
 ${comb}
@@ -176,12 +86,11 @@ ${advance}
   y <= std_logic_vector(${direct?'y_r':'s(0)'});
 end rtl;
 `;
-    const testbench=`-- VHDL-93 compatible. Compile fir_types.vhd and ${name}.vhd first.
+    const testbench=`-- VHDL-93 compatible. Compile ${name}.vhd first.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use ieee.math_real.all;
-use work.fir_types.all;
 
 entity tb_${name} is
 end tb_${name};
@@ -189,15 +98,12 @@ end tb_${name};
 architecture test of tb_${name} is
   constant BX : positive := ${bx};
   constant BB : positive := ${bb};
-  constant COEFS : coefficient_array_t := (
-${integerLines(m.integers)}
-  );
-  constant N        : positive := COEFS'length;
-  constant AW       : positive := accumulator_width(COEFS, BX);
-  constant REF_BITS : positive := BX + BB + ceil_log2(N) + 2;
+  constant N        : positive := ${n};
+  constant AW       : positive := ${m.bound.width};
+  constant REF_BITS : positive := ${bx + bb + Math.ceil(Math.log2(n)) + 2};
   constant X_MIN    : integer := -2**(BX-1);
   constant X_MAX    : integer := 2**(BX-1)-1;
-${coefficientBank()}
+${coefficientBank(m,'constant')}
   signal clk      : std_logic := '0';
   signal reset    : std_logic := '1';
   signal finished : boolean := false;           -- stop the clock at the end
@@ -221,7 +127,6 @@ ${coefficientBank()}
 begin
   clk <= not clk after 5 ns when not finished else '0';
   dut: entity work.${name}(rtl)
-    generic map (BX => BX, BB => BB, COEFS => COEFS)
     port map (clk => clk, reset => reset, x => x, y => y);
 
   stimulus: process
@@ -290,7 +195,7 @@ begin
   end process;
 end test;
 `;
-    return {name,packageSource,source,testbench};
+    return {name,source,testbench};
   }
   const api={generate};
   if(typeof module==='object'&&module.exports)module.exports=api;else root.FIRVHDL=api;

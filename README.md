@@ -35,7 +35,7 @@ It also includes a FIR lab with:
   stored-integer impulse response, and direct/transposed structure diagrams.
 - Product and accumulator widths, multiplier savings, and educational delay
   and fmax estimates.
-- Downloadable VHDL-93 package, generic FIR and self-terminating testbench matching the selected structure.
+- Downloadable self-contained VHDL-93 FIR and self-terminating testbench matching the selected structure, with coefficients declared inside the block.
 
 The Fixed point lab adds formats, exact sum/product alignment, fractional-bit
 rounding, saturation/wrap and a simulated SQNR-versus-bits comparison, with
@@ -137,36 +137,24 @@ IP optimizations; the educational VHDL shows the basic selected structure.
 The two register stages are input and output/partial-sum registers, separate
 from the filter group delay `(N-1)/2`. The testbench uses a sufficiently wide
 signed direct-form reference, reproducible random inputs and representable
-worst-case sequences and checks pipeline alignment. All three FIR files are
+worst-case sequences and checks pipeline alignment. Both FIR files are
 **VHDL-93 compatible**, including the testbench: it stops its own clock using a
 `finished` flag, then waits without scheduling further events. Diagnostics use
 a local binary-string function rather than VHDL-2008 formatting functions.
 
-Compile the three downloadable files in this order:
+Compile the two downloadable files in this order:
 
-1. `fir_types.vhd`: a reusable unconstrained integer coefficient-array type,
-   coefficient-width checks and constant accumulator-sizing helpers.
-2. `fir_direct.vhd` or `fir_transposed.vhd`: the selected structure, with generics
-   `BX`, `BB` and `COEFS`. N is derived from `COEFS'length`; the output and every
-   partial-sum width are derived from `accumulator_width(COEFS, BX)`.
-3. `tb_fir_direct.vhd` or `tb_fir_transposed.vhd`: owns one coefficient list and
-   passes it to the DUT through `generic map`, so changing this list also changes
-   the instantiated filter and its reference model.
+1. `fir_direct.vhd` or `fir_transposed.vhd`: the selected structure. The
+   architecture declares BX, BB, N and AW locally and holds its literal signed
+   coefficients in signal `b`; no support package or coefficient generic is needed.
+2. `tb_fir_direct.vhd` or `tb_fir_transposed.vhd`: a self-contained reference
+   with a matching coefficient list.
 
-For example, the testbench instantiates the FIR with:
-
-```vhdl
-generic map (BX => BX, BB => BB, COEFS => COEFS)
-```
-
-The generic bank may use ascending or descending natural indices; its leftmost
-entry is always tap 0. At least two taps are required. Each coefficient must fit
-BB signed bits, enforced by an elaboration assertion. The sizing helper uses
-wide unsigned arithmetic for the magnitude sum, avoiding host-integer overflow.
-The generics are synthesis-time parameters, not runtime coefficient-loading
-ports. A generic in the same generic list is not used to default another generic;
-port widths call the package function after the generic declarations, keeping
-the design compatible with VHDL-93.
+To edit coefficients manually, change signal `b` in the block and the reference
+list in the testbench. Check BB, N, AW and the entity port widths after editing;
+the app calculates these for the currently selected coefficients. The coefficient
+signal has fixed initial values and no runtime loading port; synthesis treats it
+as fixed taps. Changing the controls regenerates both files consistently.
 
 Timing is a teaching model: serial direct form has one multiplier and N-1
 adders; the tree alternative has ceil(log2 N) adder levels; transposed form has
@@ -181,10 +169,8 @@ Checks:
 The VHDL test detects GHDL (or uses the executable in `GHDL`) and uses
 `--std=93` for analysis, elaboration, simulation and synthesis. It covers both
 structures for the four-tap reference, N=61 defaults, an even length, half-band
-N=11, N=101 with 18-bit data, zero taps and signed endpoint cases. It also overrides
-DUT defaults with different BX, BB and coefficient lengths, checks descending
-banks, and synthesizes wrapper instances with overridden generics. The 20
-simulations terminate naturally with zero errors; 22 synthesis checks run.
+N=11, N=101 with 18-bit data, zero taps and signed endpoint cases. All 16
+simulations terminate naturally with zero errors, and 16 synthesis checks run.
 Without GHDL it reports simulation/synthesis as skipped. GHDL is only a
 development check; the website has no additional runtime dependencies.
 
@@ -285,9 +271,11 @@ Educational content, explanations, text, diagrams, and visualizations are licens
 Both labs provide `Download VHDL` and `Download testbench`, with the same
 buttons as FIR. RTL is **VHDL-93 compatible**, with `numeric_std`, vector ports,
 literal tables, and `comb` / `sinc` processes with synchronous active-high reset.
-The new DDS and CORDIC testbenches require **VHDL-2008** for `std.env.stop`.
+DDS and CORDIC testbenches are also **VHDL-93 compatible**: a `finished` flag
+stops the clock, then the stimulus waits without scheduling further events.
 Compile the block first, then the testbench, and run until completion in Vivado.
-FIR retains its existing VHDL-93-compatible testbench.
+FIR also uses a VHDL-93-compatible testbench. The Fixed point fixed_pkg
+example and its shared testbench intentionally retain VHDL-2008.
 
 DDS supports accumulator widths N up to 32 bits, P = N − D address bits up to
 12, and ROM word widths M up to 16. Its output is a registered cosine of the
@@ -324,7 +312,7 @@ maximum error against the ideal K-scaled result. The iteration bound excludes
 input, table, shift and output quantization; a zero vector has no defined angle.
 
 Developer checks: `node tests/teaching.test.cjs`. With GHDL available (or selected
-via `GHDL`), the tests analyze RTL as VHDL-93, run the VHDL-2008 testbenches and
+via `GHDL`), the tests analyze and run both RTL and testbenches as VHDL-93 and
 synthesize both CORDIC modes/architectures and DDS, including narrow/wide formats,
 zero vectors and the numerical reference cases. The vectoring reference
 (W=16, F=15, L=18, N=12) has maximum angular error about 5.74e−4 rad, versus the

@@ -166,7 +166,7 @@
         </section>
         <section class="code-panel">
           <div class="section-title"><h2>CORDIC testbench</h2><button id="cordicDownloadTb" class="view-toggle" type="button">Download testbench</button></div>
-          <p class="fir-code-caption"><strong>VHDL-2008 testbench.</strong> Compile cordic.vhd first. In the Vivado simulator, run until the testbench stops. It checks exact signed results, latency and the iterative handshake, then reports ideal-result errors and the iteration bound (which excludes quantization).</p>
+          <p class="fir-code-caption"><strong>VHDL-93 compatible.</strong> Compile cordic.vhd first. In the Vivado simulator, run until the testbench stops. It checks exact signed results, latency and the iterative handshake, then reports ideal-result errors and the iteration bound (which excludes quantization).</p>
           <pre><code id="cordicTbCode"></code></pre>
         </section>
         </div>
@@ -381,7 +381,7 @@
         </section>
         <section class="code-panel">
           <div class="section-title"><h2>DDS testbench</h2><button id="ddsDownloadTb" class="view-toggle" type="button">Download testbench</button></div>
-          <p class="fir-code-caption"><strong>VHDL-2008 testbench.</strong> Compile dds.vhd first. In the Vivado simulator, run until the testbench stops. The cosine reference checks 20000 samples with the one-clock lag and reports errors and accumulator wraps.</p>
+          <p class="fir-code-caption"><strong>VHDL-93 compatible.</strong> Compile dds.vhd first. In the Vivado simulator, run until the testbench stops. The cosine reference checks 20000 samples with the one-clock lag and reports errors and accumulator wraps.</p>
           <pre><code id="ddsTbCode"></code></pre>
         </section>
         </div>
@@ -437,11 +437,6 @@
             </section>
           </section>
           <section class="code-panel">
-            <div class="section-title"><h2>FIR support package</h2><button id="firDownloadPackage" class="view-toggle" type="button">Download package</button></div>
-            <p class="fir-code-caption"><strong>VHDL-93 compatible.</strong> Compile fir_types.vhd first. It defines the coefficient-array generic type and constant sizing helpers; no VHDL-2008 features are required.</p>
-            <pre><code id="firPackageCode"></code></pre>
-          </section>
-          <section class="code-panel">
             <div class="section-title"><h2>FIR VHDL</h2><button id="firDownload" class="view-toggle" type="button">Download VHDL</button></div>
             <p class="fir-code-caption"><strong>VHDL-93 compatible.</strong> <span id="firVhdlCaption"></span></p>
             <p id="firCompilerNote" class="fir-code-caption">Symmetry and half-band savings are applied by the FIR Compiler IP (Vivado IP Catalog); this code shows the basic structure.</p>
@@ -449,7 +444,7 @@
           </section>
           <section class="code-panel">
             <div class="section-title"><h2>FIR testbench</h2><button id="firDownloadTb" class="view-toggle" type="button">Download testbench</button></div>
-            <p class="fir-code-caption"><strong>VHDL-93 compatible.</strong> Compile fir_types.vhd, then the FIR, then this testbench. The testbench passes BX, BB and COEFS through generic map and checks a wide signed direct-form reference. It terminates by stopping its own clock; no VHDL-2008 simulation functions are used.</p>
+            <p class="fir-code-caption"><strong>VHDL-93 compatible.</strong> Compile the FIR, then this testbench. Coefficients are declared locally in both files; the testbench checks a wide signed direct-form reference. It terminates by stopping its own clock; no VHDL-2008 simulation functions are used.</p>
             <pre><code id="firTbCode"></code></pre>
           </section>
         </div>
@@ -539,13 +534,13 @@
     <script src="app/ofdm-channel.js?v=20261128-channel-db"></script>
     <script src="app/ofdm-channel-view.js?v=20261128-channel-db"></script>
     <script src="app/fir-model.js?v=20261130-fir93"></script>
-    <script src="app/fir-vhdl.js?v=20261130-fir93"></script>
-    <script src="app/fir-main.js?v=20261130-fir93"></script>
+    <script src="app/fir-vhdl.js?v=20261130-all-vhdl93"></script>
+    <script src="app/fir-main.js?v=20261130-all-vhdl93"></script>
     <script src="app/fixed-model.js?v=20261130-fixed"></script>
     <script src="app/fixed-vhdl.js?v=20261130-fixed"></script>
     <script src="app/fixed-main.js?v=20261130-fixed"></script>
     <script src="app/teaching-models.js?v=20261130-dds-cordic"></script>
-    <script src="app/teaching-vhdl.js?v=20261130-dds-cordic"></script>
+    <script src="app/teaching-vhdl.js?v=20261130-all-vhdl93"></script>
     <script src="app/main.js?v=20261130-dds-cordic"></script>
   </body>
 </html>

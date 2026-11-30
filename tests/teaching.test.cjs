@@ -8,15 +8,14 @@ function verify(name,g){
  assert.equal((g.source.match(/\bprocess\s*\(/g)||[]).length,2);
  assert(g.source.includes('comb: process'));assert(g.source.includes('sinc: process (clk)'));
  assert(g.source.includes('-- synchronous reset'));assert(!/math_real|std_logic_(arith|unsigned|signed)|process\s*\(all\)/i.test(g.source));
- assert(!/for n in/i.test(g.tb));assert(g.tb.includes('    stop;'));
+ assert(!/for n in/i.test(g.tb));assert(g.tb.includes('finished <= true'));assert(!/std\.env|to_hstring|\bstop;/.test(g.tb));
  if(!available)return;
  const dir=path.join(tmp,name);fs.mkdirSync(dir);fs.writeFileSync(path.join(dir,g.filename),g.source);fs.writeFileSync(path.join(dir,g.tbFilename),g.tb);
  function run(args){const r=cp.spawnSync(ghdl,args,{cwd:dir,encoding:'utf8',timeout:60000,maxBuffer:25e6});assert.equal(r.status,0,`${name}: ${r.error||''}\n${r.stdout}\n${r.stderr}`);return r.stdout;}
- // RTL needs no VHDL-2008 constructs; the testbench uses std.env.stop.
- run(['-a','--std=93',g.filename]);
- run(['-a','--std=08',g.filename,g.tbFilename]);run(['-e','--std=08',g.tbFilename.slice(0,-4)]);
- const result=run(['-r','--std=08',g.tbFilename.slice(0,-4),'--assert-level=error']);assert(result.includes('errors=0'));simulations++;
- run(['--synth','--std=08',g.filename.slice(0,-4)]);syntheses++;
+ // Every downloadable file is analyzed, simulated and synthesized as VHDL-93.
+ run(['-a','--std=93',g.filename,g.tbFilename]);run(['-e','--std=93',g.tbFilename.slice(0,-4)]);
+ const result=run(['-r','--std=93',g.tbFilename.slice(0,-4),'--assert-level=error']);assert(result.includes('errors=0'));simulations++;
+ run(['--synth','--std=93',g.filename.slice(0,-4)]);syntheses++;
  return result;
 }
 assert.equal(M.round(-1.5),-2);assert.equal(M.round(1.5),2);
@@ -51,4 +50,4 @@ if(available)for(const mode of ['rotation','vectoring'])for(const architecture o
  g.tb=g.tb.replace('      checks := checks + 1;',`      if case_idx = 5 then assert ${condition} report "JS/VHDL mismatch" severity failure; end if;\n      checks := checks + 1;`);
  verify(`js-${mode}-${architecture}`,g);
 }
-console.log(available?`DDS/CORDIC: ${simulations} simulations with zero errors, ${syntheses} synthesis checks; RTL also analyzes as VHDL-93.`:'DDS/CORDIC numerical and structure tests passed; HDL simulation skipped (set GHDL to enable).');
+console.log(available?`DDS/CORDIC: ${simulations} simulations with zero errors, ${syntheses} synthesis checks; all files use VHDL-93.`:'DDS/CORDIC numerical and structure tests passed; HDL simulation skipped (set GHDL to enable).');

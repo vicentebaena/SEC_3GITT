@@ -6,7 +6,6 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 `;
   const tbLibraries=libraries+`use ieee.math_real.all;
-use std.env.all;                         -- VHDL-2008 simulation control
 `;
   function lines(values,format=x=>x){const result=[];for(let i=0;i<values.length;i+=6)result.push('    '+values.slice(i,i+6).map(format).join(', '));return result.join(',\n');}
   function alignComments(source){
@@ -59,7 +58,7 @@ begin
   y <= std_logic_vector(y_r);
 end rtl;
 `;
-    const tb=`-- VHDL-2008 testbench. Compile dds.vhd first; run until stop.
+    const tb=`-- VHDL-93 compatible testbench. Compile dds.vhd first; run until completion.
 ${tbLibraries}
 entity tb_dds is
 end tb_dds;
@@ -68,12 +67,13 @@ architecture test of tb_dds is
   constant N : positive := ${N};                     -- phase width
   constant P : positive := ${P};                     -- ROM address width
   constant M : positive := ${M};                     -- output width
+  signal finished : boolean := false;               -- stop clock after verification
   signal clk    : std_logic := '0';                  -- 1 bit
   signal reset  : std_logic := '1';                  -- 1 bit, synchronous active high
   signal dtheta : std_logic_vector(N-1 downto 0) := "${s.phaseIncrement.toString(2).padStart(N,'0')}"; -- N bits
   signal y      : std_logic_vector(M-1 downto 0);     -- (M,M-1)
 begin
-  clk <= not clk after 5 ns;
+  clk <= not clk after 5 ns when not finished else '0';
   dut: entity work.dds port map (clk => clk, reset => reset, dtheta => dtheta, y => y);
 
   stimulus: process
@@ -105,7 +105,7 @@ begin
     end loop;
     report "DDS checks=" & integer'image(checks) & " errors=" & integer'image(errors) & " wraps=" & integer'image(wraps);
     assert errors = 0 report "DDS verification failed" severity failure;
-    stop;
+    finished <= true;                          -- no further clock events
     wait;
   end process;
 end test;
@@ -268,7 +268,7 @@ end rtl;
     const outDeclarations=rotation?`  signal x_out, y_out : std_logic_vector(${W+1} downto 0); -- (${W+2},${F})
   signal z_out : std_logic_vector(${A-1} downto 0); -- ${A} angle bits`:`  signal mag : std_logic_vector(${W+1} downto 0); -- (${W+2},${F})
   signal ang : std_logic_vector(${A-1} downto 0); -- ${A} angle bits`;
-    const tb=`-- VHDL-2008 testbench. Compile cordic.vhd first; run until stop.
+    const tb=`-- VHDL-93 compatible testbench. Compile cordic.vhd first; run until completion.
 -- Bit-true signed reference, fixed vectors, all quadrants and seeded random cases.
 ${tbLibraries}
 entity tb_cordic is
@@ -278,6 +278,7 @@ architecture test of tb_cordic is
 ${common}  constant F : natural := ${F};                   -- input/output fractional bits
   constant K : real := ${1/s.k};                 -- uncompensated CORDIC growth
   constant RADIUS : real := ${Math.min(.75,(2**(W-1)-1)/2**F*.7)}; -- safe fixed/random input magnitude
+  signal finished : boolean := false;            -- stop clock after verification
   signal clk : std_logic := '0';                 -- 1 bit
   signal reset : std_logic := '1';               -- 1 bit, synchronous active high
   signal x_in, y_in : std_logic_vector(${W-1} downto 0) := (others => '0'); -- (${W},${F})
@@ -336,7 +337,7 @@ ${load.slice(load.indexOf('    --'))}
     rx := vx; ry := vy; rz := vz;
   end procedure;
 begin
-  clk <= not clk after 5 ns;
+  clk <= not clk after 5 ns when not finished else '0';
   dut: entity work.cordic port map (
     clk => clk, reset => reset, x_in => x_in, y_in => y_in${rotation?', z_in => z_in':''},
 ${pipeline?'':`    start => start, busy => busy, valid => valid,\n`}${rotation?'    x_out => x_out, y_out => y_out, z_out => z_out':'    mag => mag, ang => ang'});
@@ -430,7 +431,7 @@ ${pipeline?'':`      wait until rising_edge(clk); wait for 1 ns;
     report "Max magnitude error=" & real'image(max_mag) & "; max Cartesian error=" & real'image(max_cart);
     -- The iteration bound excludes input, LUT, shift and output quantization.
     assert errors = 0 report "CORDIC verification failed" severity failure;
-    stop;
+    finished <= true;                          -- no further clock events
     wait;
   end process;
 end test;
