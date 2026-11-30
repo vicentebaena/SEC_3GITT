@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SEC 3GITT | Communications Labs</title>
     <link rel="stylesheet" href="app/styles.css?v=20261128-channel-db" />
+    <link rel="stylesheet" href="app/fir.css?v=20261130-fir" />
   </head>
   <body>
     <main class="app-shell">
@@ -18,6 +19,7 @@
             <button class="tab lab-tab active" type="button" data-lab="cordic" data-lab-help="cordic">CORDIC</button>
             <button class="tab lab-tab" type="button" data-lab="ofdm" data-lab-help="ofdm">OFDM</button>
             <button class="tab lab-tab" type="button" data-lab="dds" data-lab-help="dds">DDS</button>
+            <button class="tab lab-tab" type="button" data-lab="fir" data-lab-help="fir">FIR</button>
           </nav>
         </header>
 
@@ -360,10 +362,76 @@
           <pre><code id="ddsVhdlCode"></code></pre>
         </section>
         </div>
+        <div class="lab-view" id="firLab" hidden>
+          <section class="hero-grid">
+            <aside class="control-panel" aria-label="FIR controls">
+              <div class="panel-title"><h2>FIR parameters</h2><span id="firRunStatus">Kaiser window</span></div>
+              <div class="control-stack">
+                <label class="control" data-fir-help="n"><span>Number of coefficients N</span><input id="firN" type="number" min="5" max="101" step="1" value="61" /></label>
+                <label class="control" data-fir-help="edges"><span>Passband edge fₚ / Nyquist</span><input id="firFp" type="number" min="0.01" max="0.98" step="0.01" value="0.2" /></label>
+                <label class="control" data-fir-help="edges"><span>Stopband edge fₛ / Nyquist</span><input id="firFs" type="number" min="0.02" max="0.99" step="0.01" value="0.3" /></label>
+                <label class="control" data-fir-help="design"><span>Design method</span><select id="firMethod"><option>Kaiser-windowed sinc</option></select></label>
+                <label class="control" data-fir-help="design"><span>Target stopband attenuation</span><input id="firAttenuation" type="range" min="20" max="120" step="1" value="75" /><output id="firAttenuationOut">75 dB</output></label>
+                <label class="control" data-fir-help="bb"><span>Coefficient width Bᵦ</span><input id="firBb" type="range" min="4" max="18" step="1" value="12" /><output id="firBbOut">12 bits</output></label>
+                <label class="control" data-fir-help="bx"><span>Input width Bₓ</span><input id="firBx" type="range" min="4" max="18" step="1" value="12" /><output id="firBxOut">12 bits</output></label>
+                <label class="control" data-fir-help="structure"><span>Structure</span><select id="firStructure"><option value="direct">Direct form</option><option value="transposed" selected>Transposed form</option></select></label>
+                <label class="control toggle-control" data-fir-help="symmetry"><span>Exploit symmetry (linear phase)</span><input id="firSymmetry" type="checkbox" checked /></label>
+                <label class="control toggle-control" data-fir-help="halfBand"><span>Half-band</span><input id="firHalfBand" type="checkbox" /></label>
+                <label class="control" data-fir-help="timing"><span>Adder delay (ns)</span><input id="firAdderDelay" type="number" min="0.1" step="0.1" value="2" /></label>
+                <label class="control" data-fir-help="timing"><span>Multiplier delay (ns)</span><input id="firMultiplierDelay" type="number" min="0.1" step="0.1" value="5" /></label>
+              </div>
+              <button id="firReset" class="reset-button" type="button">Reset defaults</button>
+            </aside>
+            <section class="visual-stage fir-stage" aria-label="FIR visualization">
+              <div class="stage-header">
+                <div><h2 id="firStageTitle">Coefficient quantization and frequency response</h2><p id="firStageSubtitle">Same filter, different coefficient precision.</p></div>
+                <div class="view-tabs" aria-label="FIR graph view">
+                  <button class="tab fir-view-tab active" type="button" data-fir-view="response" data-fir-help="response">Response</button>
+                  <button class="tab fir-view-tab" type="button" data-fir-view="impulse" data-fir-help="impulse">Impulse</button>
+                  <button class="tab fir-view-tab" type="button" data-fir-view="structure" data-fir-help="structure">Structure</button>
+                </div>
+              </div>
+              <label id="firReferenceControl" class="fir-reference" data-fir-help="reference"><input id="firReference8" type="checkbox" /> Show 8-bit reference</label>
+              <div class="stage-body">
+                <canvas id="firCanvas" width="900" height="500" tabindex="0" role="img" aria-label="FIR magnitude response" data-fir-help="response"></canvas>
+                <article class="help-box" aria-live="polite"><p class="help-kicker">Context help</p><h3 id="firHelpTitle">A sum of products</h3><p id="firHelpText">Coefficient precision affects the response; accumulator width determines whether full-precision products can be added without overflow.</p></article>
+              </div>
+              <p id="firDesignStatus" class="fir-design-status" aria-live="polite"></p>
+              <div class="metric-strip fir-metrics">
+                <div data-fir-help="response" tabindex="0"><span>Stopband peak · float</span><strong id="firPeakFloat"></strong></div>
+                <div data-fir-help="response" tabindex="0"><span>Stopband peak · quantized</span><strong id="firPeakQuantized"></strong></div>
+                <div data-fir-help="bb" tabindex="0"><span>Product width</span><strong id="firProduct"></strong></div>
+                <div data-fir-help="accumulator" tabindex="0"><span>Accumulator · naive</span><strong id="firNaive"></strong></div>
+                <div data-fir-help="accumulator" tabindex="0"><span>Accumulator · coefficient bound</span><strong id="firActual"></strong></div>
+                <div data-fir-help="accumulator" tabindex="0"><span>Accumulator bits saved</span><strong id="firSaved"></strong></div>
+                <div data-fir-help="symmetry" tabindex="0"><span>Multipliers · basic → optimized</span><strong id="firMultipliers"></strong></div>
+                <div data-fir-help="timing" tabindex="0"><span>Critical path</span><strong id="firCritical"></strong></div>
+                <div data-fir-help="timing" tabindex="0"><span>Estimated fmax</span><strong id="firFmax"></strong></div>
+                <div data-fir-help="timing" tabindex="0"><span>Direct adder tree</span><strong id="firTree"></strong></div>
+                <div data-fir-help="latency" tabindex="0"><span>Generated VHDL latency</span><strong id="firLatency">2 clock cycles</strong></div>
+                <div data-fir-help="bb" tabindex="0"><span>Coefficient scale S</span><strong id="firScale"></strong></div>
+              </div>
+            </section>
+          </section>
+          <section class="code-panel">
+            <div class="section-title"><h2>FIR VHDL</h2><button id="firDownload" class="view-toggle" type="button">Download VHDL</button></div>
+            <p id="firVhdlCaption" class="fir-code-caption"></p>
+            <p id="firCompilerNote" class="fir-code-caption">Symmetry and half-band savings are applied by the FIR Compiler IP (Vivado IP Catalog); this code shows the basic structure.</p>
+            <pre><code id="firVhdlCode"></code></pre>
+          </section>
+          <section class="code-panel">
+            <div class="section-title"><h2>FIR testbench</h2><button id="firDownloadTb" class="view-toggle" type="button">Download testbench</button></div>
+            <p class="fir-code-caption">VHDL-2008 · signed direct-form reference · random samples and representable worst-case sequences · two register stages. The sizing bound is conservative.</p>
+            <pre><code id="firTbCode"></code></pre>
+          </section>
+        </div>
       </section>
     </main>
     <script src="app/ofdm-channel.js?v=20261128-channel-db"></script>
     <script src="app/ofdm-channel-view.js?v=20261128-channel-db"></script>
-    <script src="app/main.js?v=20261128-channel-db"></script>
+    <script src="app/fir-model.js?v=20261130-fir"></script>
+    <script src="app/fir-vhdl.js?v=20261130-fir"></script>
+    <script src="app/fir-main.js?v=20261130-fir"></script>
+    <script src="app/main.js?v=20261130-fir"></script>
   </body>
 </html>

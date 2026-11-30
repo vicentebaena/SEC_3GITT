@@ -137,6 +137,7 @@ const labViews = {
   cordic: document.querySelector("#cordicLab"),
   ofdm: document.querySelector("#ofdmLab"),
   dds: document.querySelector("#ddsLab"),
+  fir: document.querySelector("#firLab"),
 };
 const tabs = [...document.querySelectorAll(".cordic-tab")];
 const cordicViewTabs = [...document.querySelectorAll(".cordic-view-tab")];
@@ -153,6 +154,7 @@ const ofdmCtx = ofdmCanvas.getContext("2d");
 const ddsCtx = ddsCanvas.getContext("2d");
 
 const labHelp = {
+  fir: {title: "FIR lab", text: "Opens FIR coefficient quantization, accumulator sizing, multiplier savings, structure timing and generated VHDL with a testbench."},
   cordic: {
     title: "CORDIC lab",
     text: "Opens the CORDIC laboratory for rotation and vectoring modes, fixed-point bus inspection, iteration error, and generated VHDL.",
@@ -2132,6 +2134,7 @@ function setLab(lab) {
   if (lab === "cordic") renderAll();
   if (lab === "ofdm") renderOfdm();
   if (lab === "dds") renderDds();
+  if (lab === "fir") window.FIRLab.render();
 }
 
 Object.values(controls).forEach((control) => {
@@ -2241,6 +2244,7 @@ function showDdsHelp(helpKey) {
 }
 
 function showActiveLabHelp(helpKey) {
+  if (activeLab === "fir") { window.FIRLab.showHelp(); return; }
   const item = labHelp[helpKey];
   if (!item) return;
   if (activeLab === "cordic") {
@@ -2326,7 +2330,7 @@ ddsCanvas.addEventListener("focus", () => showDdsHelp("graph"));
 window.addEventListener("resize", () => {
   if (activeLab === "cordic") renderAll();
   else if (activeLab === "ofdm") renderOfdm();
-  else renderDds();
+  else if (activeLab === "dds") renderDds();
 });
 simulate();
 simulateOfdm();

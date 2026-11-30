@@ -27,6 +27,16 @@ It also includes a DDS lab with:
 - Coherent FFT spectrum view over exact accumulator periods to inspect quantization and phase-truncation spurs.
 - Teaching-oriented VHDL for the parameterized DDS accumulator, quantizer, and cosine ROM.
 
+It also includes a FIR lab with:
+
+- Kaiser-windowed sinc design with odd or even tap counts, normalized passband
+  and stopband edges, and a configurable attenuation target.
+- Floating-point and quantized dB responses, an optional 8-bit reference,
+  stored-integer impulse response, and direct/transposed structure diagrams.
+- Product and accumulator widths, multiplier savings, and educational delay
+  and fmax estimates.
+- Downloadable VHDL and a VHDL-2008 testbench matching the selected structure.
+
 Each lab includes a reset button to restore the default control values.
 
 ## OFDM multipath experiment
@@ -90,6 +100,54 @@ profile is didactic and does not implement a specific 3GPP TDL profile.
 
 Model checks: `node tests/ofdm-channel.test.cjs`.
 
+## FIR hardware experiment
+
+Open `#fir`. Defaults are N=61, edges 0.2/0.3 of Nyquist, a 75 dB Kaiser target,
+12-bit coefficients and inputs, and transposed form. The attenuation target
+sets Kaiser beta; a fixed length may not achieve it. The app reports the
+measured stopband peak and explicitly identifies unmet targets. Responses use
+`b_int/S`, while generated hardware uses the stored integer coefficients and
+outputs the full-precision integer result, without gain correction.
+
+Accumulator sizing compares `Bx + Bb + ceil(log2 N)` with the coefficient bound
+`y_max = 2^(Bx-1) * sum(abs(b_int))`, `ceil(log2 y_max) + 1` bits. The supplied
+four-tap example `[-300, 1200, 2047, 900]` with 12-bit inputs/coefficients requires
+25 bits rather than the naive 26. Tests also check the exact representable
+positive and negative extrema across supported widths.
+
+Half-band sets `fp + fs = 1`, chooses the nearest permitted `N = 4K-1` length,
+and makes alternating taps exactly zero except the centre coefficient of 1/2.
+It enables symmetry for the resource estimate: `(N+1)/4 + 1` multipliers,
+including the centre multiplier (N=11 gives 4). General symmetric designs use
+`ceil(N/2)` multipliers with pre-adders; the extra pre-adder input bit must be
+allowed when configuring an optimized IP.
+
+The VHDL always follows the selected direct or transposed structure, including
+half-band zero coefficients. It uses `numeric_std`, exactly two processes
+(`comb` and `sinc`), a synchronous active-high reset, and the coefficient-bound
+accumulator width. Symmetry/half-band multiplier savings refer to FIR Compiler
+IP optimizations; the educational VHDL shows the basic selected structure.
+The two register stages are input and output/partial-sum registers, separate
+from the filter group delay `(N-1)/2`. The testbench uses a sufficiently wide
+signed direct-form reference, reproducible random inputs and representable
+worst-case sequences, checks pipeline alignment, and ends with `std.env.stop`.
+
+Timing is a teaching model: serial direct form has one multiplier and N-1
+adders; the tree alternative has ceil(log2 N) adder levels; transposed form has
+one multiplier and one adder. The estimates exclude routing, setup and device
+mapping and are not Vivado timing results.
+
+Checks:
+
+- `node tests/fir-model.test.cjs`
+- `node tests/fir-vhdl.test.cjs`
+
+The VHDL test detects GHDL (or uses the executable in `GHDL`) and analyzes,
+elaborates, simulates and synthesizes both structures for the four-tap reference,
+N=61 defaults, an even length, half-band N=11 and N=101 with 18-bit inputs and
+coefficients. Without GHDL it reports simulation/synthesis as skipped. GHDL is
+only a development check; the website has no additional runtime dependencies.
+
 ## Local Use
 
 Open `index.html` directly in a browser.
@@ -105,6 +163,7 @@ Direct links to each lab:
 - [CORDIC](https://vicentebaena.github.io/SEC_3GITT/#cordic)
 - [OFDM](https://vicentebaena.github.io/SEC_3GITT/#ofdm)
 - [DDS](https://vicentebaena.github.io/SEC_3GITT/#dds)
+- [FIR](https://vicentebaena.github.io/SEC_3GITT/#fir)
 
 Selecting a lab updates the URL, so it can be copied or bookmarked. Browser Back
 and Forward restore the selected lab without resetting its controls. Empty or
