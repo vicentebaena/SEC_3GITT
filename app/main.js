@@ -138,6 +138,7 @@ const labViews = {
   ofdm: document.querySelector("#ofdmLab"),
   dds: document.querySelector("#ddsLab"),
   fir: document.querySelector("#firLab"),
+  fixed: document.querySelector("#fixedLab"),
 };
 const tabs = [...document.querySelectorAll(".cordic-tab")];
 const cordicViewTabs = [...document.querySelectorAll(".cordic-view-tab")];
@@ -154,6 +155,7 @@ const ofdmCtx = ofdmCanvas.getContext("2d");
 const ddsCtx = ddsCanvas.getContext("2d");
 
 const labHelp = {
+  fixed: {title: "Fixed-point lab", text: "Opens formats, bit growth, rounding, overflow and SQNR, with parameterized VHDL conversion blocks."},
   fir: {title: "FIR lab", text: "Opens FIR coefficient quantization, accumulator sizing, multiplier savings, structure timing and generated VHDL with a testbench."},
   cordic: {
     title: "CORDIC lab",
@@ -2135,6 +2137,7 @@ function setLab(lab) {
   if (lab === "ofdm") renderOfdm();
   if (lab === "dds") renderDds();
   if (lab === "fir") window.FIRLab.render();
+  if (lab === "fixed") window.FixedLab.render();
 }
 
 Object.values(controls).forEach((control) => {
@@ -2244,6 +2247,7 @@ function showDdsHelp(helpKey) {
 }
 
 function showActiveLabHelp(helpKey) {
+  if (activeLab === "fixed") { window.FixedLab.showHelp(); return; }
   if (activeLab === "fir") { window.FIRLab.showHelp(); return; }
   const item = labHelp[helpKey];
   if (!item) return;

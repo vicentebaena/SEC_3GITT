@@ -37,6 +37,10 @@ It also includes a FIR lab with:
   and fmax estimates.
 - Downloadable VHDL and a VHDL-2008 testbench matching the selected structure.
 
+The Fixed point lab adds formats, exact sum/product alignment, fractional-bit
+rounding, saturation/wrap and a simulated SQNR-versus-bits comparison, with
+numeric_std and fixed_pkg VHDL conversion blocks and a shared testbench.
+
 Each lab includes a reset button to restore the default control values.
 
 ## OFDM multipath experiment
@@ -148,6 +152,69 @@ N=61 defaults, an even length, half-band N=11 and N=101 with 18-bit inputs and
 coefficients. Without GHDL it reports simulation/synthesis as skipped. GHDL is
 only a development check; the website has no additional runtime dependencies.
 
+## Fixed-point experiment
+
+Open `#fixed`. The class notation is always **(N,M)**: N total two's-complement
+bits and M fractional bits. Resolution is `2^(-M)` and the range is
+`[-2^(N-M-1), 2^(N-M-1) - 2^(-M)]`. Formats up to 24 bits, including M=N, are
+supported. Decimal input parsing and bit conversions use exact integer/rational
+arithmetic; displayed decimal errors and analog source plots use JavaScript
+numbers.
+
+The five views cover:
+
+- **Format**: coloured sign/integer/fractional bits, binary point, range,
+  resolution, represented value, error, and a complete or zoomed number line.
+- **Sum and product**: sign extension and fractional-zero alignment, full-width
+  results, and the 2–16-term growth table `N + ceil(log2 K)` with unchanged M.
+- **Truncate and round**: floor, nearest with ties to positive infinity, and
+  convergent ties to even. The reference table includes negative examples and
+  the midpoint indicator distinguishes when the two rounding rules differ.
+- **Saturate or wrap**: the same represented sine samples under both policies,
+  with separate notices for clipping in the input format. Presets demonstrate
+  `32 -> -32 / +31` in six bits and `(8,2) -> (6,0)` rounding overflow.
+- **How many bits?**: reproducible rounded full-scale sine simulations for
+  N=7–20, M=N-1 and amplitude `1 - 2^(-M)`, compared with `6.02N + 1.76 dB`.
+  The formula gives 7 bits for 40 dB; real designs add margin.
+
+Bias is computed before overflow, over all bit patterns for small input formats
+or 16,384 seeded uniform patterns for larger ones. On a finite grid with d
+fractional bits removed, truncation bias is `-(1 - 2^(-d))/2` output LSB:
+removing two bits gives -0.375 LSB, approaching -0.5 as d increases. Nearest
+has a positive tie bias; convergent suppresses this bias when retained parity
+is balanced. Truncation is often sufficient; rounding matters when subsequent
+accumulation makes DC error significant.
+
+The conversion controls in Truncate and round / Saturate or wrap configure the
+three downloadable files. Other views keep their own teaching parameters and
+do not silently change the conversion formats shown above the VHDL.
+Both DUTs are combinational concurrent assignments with std_logic_vector ports
+and signed/sfixed arithmetic. Integer-bit extension uses resize; wrapping uses
+low bits. Intermediate guard widths preserve rounding overflow. fixed_pkg's
+primary output follows the selected modes; y_tw always uses truncate + wrap.
+Its convergent/saturate branch uses the package defaults. Nearest with ties up
+requires explicit half-LSB addition followed by truncation; this is why it cannot
+use the same default resize as convergent rounding.
+
+Defaults differ between libraries: IEEE fixed_pkg uses convergent rounding and
+saturation; Vitis HLS ap_fixed uses AP_TRN (floor) and AP_WRAP. See the
+[AMD documentation](https://docs.amd.com/r/2025.1-English/ug1399-vitis-hls/Overview-of-Arbitrary-Precision-Fixed-Point-Data-Types)
+and the [IEEE package distributed by GHDL](https://github.com/ghdl/ghdl/blob/master/libraries/ieee2008/fixed_pkg.vhdl).
+
+Checks:
+
+- `node tests/fixed-model.test.cjs`: reference examples, exact decimal parsing,
+  small-format conversions against an independent arithmetic oracle, bias and
+  SQNR within a fraction of a dB of the high-resolution line.
+- `node tests/fixed-vhdl.test.cjs`: with GHDL available (or selected via `GHDL`),
+  simulates 42 configurations covering all three rounding and both overflow
+  modes, fractional extension, no fractional loss, M=N and 24-bit formats.
+  Each compares numeric_std, fixed_pkg and the cheap output with an independent
+  wide signed reference, then synthesizes numeric_std. The generated testbench
+  is exhaustive for N<=16 and uses directed plus random patterns otherwise.
+  Without GHDL, source checks run and HDL simulation/synthesis are reported as
+  skipped.
+
 ## Local Use
 
 Open `index.html` directly in a browser.
@@ -164,6 +231,7 @@ Direct links to each lab:
 - [OFDM](https://vicentebaena.github.io/SEC_3GITT/#ofdm)
 - [DDS](https://vicentebaena.github.io/SEC_3GITT/#dds)
 - [FIR](https://vicentebaena.github.io/SEC_3GITT/#fir)
+- [Fixed point](https://vicentebaena.github.io/SEC_3GITT/#fixed)
 
 Selecting a lab updates the URL, so it can be copied or bookmarked. Browser Back
 and Forward restore the selected lab without resetting its controls. Empty or

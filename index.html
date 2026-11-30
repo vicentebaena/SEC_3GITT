@@ -6,6 +6,7 @@
     <title>SEC 3GITT | Communications Labs</title>
     <link rel="stylesheet" href="app/styles.css?v=20261128-channel-db" />
     <link rel="stylesheet" href="app/fir.css?v=20261130-fir" />
+    <link rel="stylesheet" href="app/fixed.css?v=20261130-fixed" />
   </head>
   <body>
     <main class="app-shell">
@@ -20,6 +21,7 @@
             <button class="tab lab-tab" type="button" data-lab="ofdm" data-lab-help="ofdm">OFDM</button>
             <button class="tab lab-tab" type="button" data-lab="dds" data-lab-help="dds">DDS</button>
             <button class="tab lab-tab" type="button" data-lab="fir" data-lab-help="fir">FIR</button>
+            <button class="tab lab-tab" type="button" data-lab="fixed" data-lab-help="fixed">Fixed point</button>
           </nav>
         </header>
 
@@ -425,6 +427,87 @@
             <pre><code id="firTbCode"></code></pre>
           </section>
         </div>
+        <div class="lab-view" id="fixedLab" hidden>
+          <section class="hero-grid">
+            <aside class="control-panel" aria-label="Fixed-point controls">
+              <div class="panel-title"><h2>Fixed-point parameters</h2><span>Two's complement</span></div>
+              <div class="control-stack">
+                <div class="control-stack" data-fixed-group="format arithmetic">
+                  <label class="control" data-fixed-help="notation"><span id="fixedOperandLabel">Total bits N</span><input id="fixedN" type="number" min="2" max="24" step="1" value="8" /></label>
+                  <label class="control" data-fixed-help="notation"><span>Fractional bits M</span><input id="fixedM" type="number" min="0" max="8" step="1" value="2" /></label>
+                  <label class="control" data-fixed-help="representation"><span>Value / operand A</span><input id="fixedValue" type="number" step="any" value="1.5" /></label>
+                </div>
+                <div class="control-stack" data-fixed-group="arithmetic" hidden>
+                  <label class="control" data-fixed-help="alignment"><span>Operand B · total bits Nᵦ</span><input id="fixedNb" type="number" min="2" max="24" value="8" /></label>
+                  <label class="control" data-fixed-help="alignment"><span>Operand B · fractional bits Mᵦ</span><input id="fixedMb" type="number" min="0" max="8" value="3" /></label>
+                  <label class="control" data-fixed-help="alignment"><span>Operand B · value</span><input id="fixedValueB" type="number" step="any" value="-1.25" /></label>
+                  <label class="control" data-fixed-help="growth"><span>Number of terms K</span><input id="fixedTerms" type="range" min="2" max="16" value="8" /><output id="fixedTermsOut">8 terms</output></label>
+                </div>
+                <div class="control-stack" data-fixed-group="round overflow" hidden>
+                  <label class="control" data-fixed-help="conversion"><span>Input total bits N</span><input id="fixedNi" type="number" min="2" max="24" value="8" /></label>
+                  <label class="control" data-fixed-help="conversion"><span>Input fractional bits M</span><input id="fixedMi" type="number" min="0" max="8" value="2" /></label>
+                  <label class="control" data-fixed-help="conversion"><span>Output total bits N′</span><input id="fixedNo" type="number" min="2" max="24" value="6" /></label>
+                  <label class="control" data-fixed-help="conversion"><span>Output fractional bits M′</span><input id="fixedMo" type="number" min="0" max="6" value="0" /></label>
+                  <label class="control" data-fixed-help="conversion"><span>Value to convert</span><input id="fixedConversion" type="number" step="any" value="31.75" /></label>
+                  <label class="control" data-fixed-help="rounding"><span>Rounding mode · VHDL</span><select id="fixedRounding"><option value="truncate">Truncate (floor)</option><option value="nearest" selected>Nearest (ties up)</option><option value="convergent">Convergent (ties to even)</option></select></label>
+                  <label class="control" data-fixed-help="overflow"><span>Overflow mode · VHDL</span><select id="fixedOverflow"><option value="saturate" selected>Saturate</option><option value="wrap">Wrap</option></select></label>
+                </div>
+                <div class="control-stack" data-fixed-group="overflow" hidden>
+                  <label class="control" data-fixed-help="sine"><span>Input sine amplitude</span><input id="fixedAmplitude" type="number" min="0.01" step="1" value="40" /></label>
+                  <button id="fixedIntegerExample" class="view-toggle" type="button">32 → six bits</button>
+                  <button id="fixedRoundingExample" class="view-toggle" type="button">Rounding overflow example</button>
+                </div>
+                <div class="control-stack" data-fixed-group="sqnr" hidden>
+                  <label class="control" data-fixed-help="sqnr"><span>Sine format · N bits, M=N−1</span><input id="fixedSqnrBits" type="range" min="7" max="20" value="7" /><output id="fixedSqnrBitsOut">(7,6)</output></label>
+                  <label class="control" data-fixed-help="sqnr"><span>Target SQNR (dB)</span><input id="fixedTarget" type="number" min="0" max="140" value="40" /></label>
+                </div>
+              </div>
+              <button id="fixedReset" class="reset-button" type="button">Reset defaults</button>
+            </aside>
+            <section class="visual-stage fixed-stage" aria-label="Fixed-point visualization">
+              <div class="stage-header">
+                <div><h2 id="fixedStageTitle">A bit pattern and its value</h2><p id="fixedStageSubtitle">Format (N,M): total bits, fractional bits.</p></div>
+                <div class="view-tabs" aria-label="Fixed-point view">
+                  <button class="tab fixed-view-tab active" type="button" data-fixed-view="format">Format</button>
+                  <button class="tab fixed-view-tab" type="button" data-fixed-view="arithmetic">Sum and product</button>
+                  <button class="tab fixed-view-tab" type="button" data-fixed-view="round">Truncate and round</button>
+                  <button class="tab fixed-view-tab" type="button" data-fixed-view="overflow">Saturate or wrap</button>
+                  <button class="tab fixed-view-tab" type="button" data-fixed-view="sqnr">How many bits?</button>
+                </div>
+              </div>
+              <div id="fixedReadout" class="fixed-readout"></div>
+              <div class="stage-body">
+                <canvas id="fixedCanvas" width="900" height="460" role="img" aria-label="Fixed-point number line" tabindex="0" data-fixed-help="notation"></canvas>
+                <article class="help-box" aria-live="polite"><p class="help-kicker">Context help</p><h3 id="fixedHelpTitle">Format (N,M)</h3><p id="fixedHelpText">N is the total width and M is the fractional width. The value is the signed integer bit pattern times 2⁻ᴹ.</p></article>
+              </div>
+              <p id="fixedStatus" class="fixed-status" aria-live="polite"></p>
+              <div class="metric-strip">
+                <div data-fixed-help="notation" tabindex="0"><span id="fixedMetricLabel0"></span><strong id="fixedMetric0"></strong></div>
+                <div data-fixed-help="notation" tabindex="0"><span id="fixedMetricLabel1"></span><strong id="fixedMetric1"></strong></div>
+                <div data-fixed-help="notation" tabindex="0"><span id="fixedMetricLabel2"></span><strong id="fixedMetric2"></strong></div>
+                <div data-fixed-help="notation" tabindex="0"><span id="fixedMetricLabel3"></span><strong id="fixedMetric3"></strong></div>
+              </div>
+              <div id="fixedExtra" class="fixed-extra"></div>
+            </section>
+          </section>
+          <article class="help-box fixed-default-note">
+            <p class="help-kicker">Check the defaults</p>
+            <p>fixed_pkg rounds and saturates by default, but Vitis HLS (ap_fixed) truncates and wraps by default (AP_TRN, AP_WRAP). Always check the defaults.</p>
+            <p>fixed_pkg uses convergent rounding. Nearest with ties up is implemented explicitly when selected. <a href="https://docs.amd.com/r/2025.1-English/ug1399-vitis-hls/Overview-of-Arbitrary-Precision-Fixed-Point-Data-Types" target="_blank" rel="noopener">AMD documentation</a></p>
+          </article>
+          <section class="code-panel">
+            <div class="section-title"><h2>Fixed point · numeric_std VHDL</h2><button id="fixedDownloadNs" class="view-toggle" type="button">Download numeric_std</button></div>
+            <p id="fixedCodeCaption" class="fixed-code-caption"></p><pre><code id="fixedNsCode"></code></pre>
+          </section>
+          <section class="code-panel">
+            <div class="section-title"><h2>Fixed point · fixed_pkg VHDL</h2><button id="fixedDownloadFx" class="view-toggle" type="button">Download fixed_pkg</button></div>
+            <p class="fixed-code-caption">VHDL-2008 · y follows the selected modes; y_tw always uses truncation and wrap.</p><pre><code id="fixedFxCode"></code></pre>
+          </section>
+          <section class="code-panel">
+            <div class="section-title"><h2>Conversion testbench</h2><button id="fixedDownloadTb" class="view-toggle" type="button">Download testbench</button></div>
+            <p class="fixed-code-caption">Exhaustive up to 16 input bits; directed and random patterns above 16 bits. Both versions are checked against a wide signed reference, including the low-cost y_tw output.</p><pre><code id="fixedTbCode"></code></pre>
+          </section>
+        </div>
       </section>
     </main>
     <script src="app/ofdm-channel.js?v=20261128-channel-db"></script>
@@ -432,6 +515,9 @@
     <script src="app/fir-model.js?v=20261130-fir"></script>
     <script src="app/fir-vhdl.js?v=20261130-fir"></script>
     <script src="app/fir-main.js?v=20261130-fir"></script>
-    <script src="app/main.js?v=20261130-fir"></script>
+    <script src="app/fixed-model.js?v=20261130-fixed"></script>
+    <script src="app/fixed-vhdl.js?v=20261130-fixed"></script>
+    <script src="app/fixed-main.js?v=20261130-fixed"></script>
+    <script src="app/main.js?v=20261130-fixed"></script>
   </body>
 </html>
