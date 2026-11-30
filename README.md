@@ -35,7 +35,7 @@ It also includes a FIR lab with:
   stored-integer impulse response, and direct/transposed structure diagrams.
 - Product and accumulator widths, multiplier savings, and educational delay
   and fmax estimates.
-- Downloadable VHDL and a VHDL-2008 testbench matching the selected structure.
+- Downloadable VHDL-93 package, generic FIR and self-terminating testbench matching the selected structure.
 
 The Fixed point lab adds formats, exact sum/product alignment, fractional-bit
 rounding, saturation/wrap and a simulated SQNR-versus-bits comparison, with
@@ -117,7 +117,10 @@ Accumulator sizing compares `Bx + Bb + ceil(log2 N)` with the coefficient bound
 `y_max = 2^(Bx-1) * sum(abs(b_int))`, `ceil(log2 y_max) + 1` bits. The supplied
 four-tap example `[-300, 1200, 2047, 900]` with 12-bit inputs/coefficients requires
 25 bits rather than the naive 26. Tests also check the exact representable
-positive and negative extrema across supported widths.
+positive and negative extrema across supported widths. If an externally supplied
+all-nonpositive generic bank can attain a positive power-of-two endpoint, one
+extra bit is kept to represent that endpoint safely. An all-zero bank uses one
+output bit.
 
 Half-band sets `fp + fs = 1`, chooses the nearest permitted `N = 4K-1` length,
 and makes alternating taps exactly zero except the centre coefficient of 1/2.
@@ -134,7 +137,36 @@ IP optimizations; the educational VHDL shows the basic selected structure.
 The two register stages are input and output/partial-sum registers, separate
 from the filter group delay `(N-1)/2`. The testbench uses a sufficiently wide
 signed direct-form reference, reproducible random inputs and representable
-worst-case sequences, checks pipeline alignment, and ends with `std.env.stop`.
+worst-case sequences and checks pipeline alignment. All three FIR files are
+**VHDL-93 compatible**, including the testbench: it stops its own clock using a
+`finished` flag, then waits without scheduling further events. Diagnostics use
+a local binary-string function rather than VHDL-2008 formatting functions.
+
+Compile the three downloadable files in this order:
+
+1. `fir_types.vhd`: a reusable unconstrained integer coefficient-array type,
+   coefficient-width checks and constant accumulator-sizing helpers.
+2. `fir_direct.vhd` or `fir_transposed.vhd`: the selected structure, with generics
+   `BX`, `BB` and `COEFS`. N is derived from `COEFS'length`; the output and every
+   partial-sum width are derived from `accumulator_width(COEFS, BX)`.
+3. `tb_fir_direct.vhd` or `tb_fir_transposed.vhd`: owns one coefficient list and
+   passes it to the DUT through `generic map`, so changing this list also changes
+   the instantiated filter and its reference model.
+
+For example, the testbench instantiates the FIR with:
+
+```vhdl
+generic map (BX => BX, BB => BB, COEFS => COEFS)
+```
+
+The generic bank may use ascending or descending natural indices; its leftmost
+entry is always tap 0. At least two taps are required. Each coefficient must fit
+BB signed bits, enforced by an elaboration assertion. The sizing helper uses
+wide unsigned arithmetic for the magnitude sum, avoiding host-integer overflow.
+The generics are synthesis-time parameters, not runtime coefficient-loading
+ports. A generic in the same generic list is not used to default another generic;
+port widths call the package function after the generic declarations, keeping
+the design compatible with VHDL-93.
 
 Timing is a teaching model: serial direct form has one multiplier and N-1
 adders; the tree alternative has ceil(log2 N) adder levels; transposed form has
@@ -146,11 +178,15 @@ Checks:
 - `node tests/fir-model.test.cjs`
 - `node tests/fir-vhdl.test.cjs`
 
-The VHDL test detects GHDL (or uses the executable in `GHDL`) and analyzes,
-elaborates, simulates and synthesizes both structures for the four-tap reference,
-N=61 defaults, an even length, half-band N=11 and N=101 with 18-bit inputs and
-coefficients. Without GHDL it reports simulation/synthesis as skipped. GHDL is
-only a development check; the website has no additional runtime dependencies.
+The VHDL test detects GHDL (or uses the executable in `GHDL`) and uses
+`--std=93` for analysis, elaboration, simulation and synthesis. It covers both
+structures for the four-tap reference, N=61 defaults, an even length, half-band
+N=11, N=101 with 18-bit data, zero taps and signed endpoint cases. It also overrides
+DUT defaults with different BX, BB and coefficient lengths, checks descending
+banks, and synthesizes wrapper instances with overridden generics. The 20
+simulations terminate naturally with zero errors; 22 synthesis checks run.
+Without GHDL it reports simulation/synthesis as skipped. GHDL is only a
+development check; the website has no additional runtime dependencies.
 
 ## Fixed-point experiment
 

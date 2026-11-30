@@ -416,14 +416,19 @@
             </section>
           </section>
           <section class="code-panel">
+            <div class="section-title"><h2>FIR support package</h2><button id="firDownloadPackage" class="view-toggle" type="button">Download package</button></div>
+            <p class="fir-code-caption"><strong>VHDL-93 compatible.</strong> Compile fir_types.vhd first. It defines the coefficient-array generic type and constant sizing helpers; no VHDL-2008 features are required.</p>
+            <pre><code id="firPackageCode"></code></pre>
+          </section>
+          <section class="code-panel">
             <div class="section-title"><h2>FIR VHDL</h2><button id="firDownload" class="view-toggle" type="button">Download VHDL</button></div>
-            <p id="firVhdlCaption" class="fir-code-caption"></p>
+            <p class="fir-code-caption"><strong>VHDL-93 compatible.</strong> <span id="firVhdlCaption"></span></p>
             <p id="firCompilerNote" class="fir-code-caption">Symmetry and half-band savings are applied by the FIR Compiler IP (Vivado IP Catalog); this code shows the basic structure.</p>
             <pre><code id="firVhdlCode"></code></pre>
           </section>
           <section class="code-panel">
             <div class="section-title"><h2>FIR testbench</h2><button id="firDownloadTb" class="view-toggle" type="button">Download testbench</button></div>
-            <p class="fir-code-caption">VHDL-2008 · signed direct-form reference · random samples and representable worst-case sequences · two register stages. The sizing bound is conservative.</p>
+            <p class="fir-code-caption"><strong>VHDL-93 compatible.</strong> Compile fir_types.vhd, then the FIR, then this testbench. The testbench passes BX, BB and COEFS through generic map and checks a wide signed direct-form reference. It terminates by stopping its own clock; no VHDL-2008 simulation functions are used.</p>
             <pre><code id="firTbCode"></code></pre>
           </section>
         </div>
@@ -512,9 +517,9 @@
     </main>
     <script src="app/ofdm-channel.js?v=20261128-channel-db"></script>
     <script src="app/ofdm-channel-view.js?v=20261128-channel-db"></script>
-    <script src="app/fir-model.js?v=20261130-fir"></script>
-    <script src="app/fir-vhdl.js?v=20261130-fir"></script>
-    <script src="app/fir-main.js?v=20261130-fir"></script>
+    <script src="app/fir-model.js?v=20261130-fir93"></script>
+    <script src="app/fir-vhdl.js?v=20261130-fir93"></script>
+    <script src="app/fir-main.js?v=20261130-fir93"></script>
     <script src="app/fixed-model.js?v=20261130-fixed"></script>
     <script src="app/fixed-vhdl.js?v=20261130-fixed"></script>
     <script src="app/fixed-main.js?v=20261130-fixed"></script>

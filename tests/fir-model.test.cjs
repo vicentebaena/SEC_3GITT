@@ -36,4 +36,7 @@ for(const n of [5,6,11,61,100,101])for(const bb of [4,18]){
  const negative=r.integers.reduce((sum,b)=>sum+b*(b>=0?-(2**17):2**17-1),0);
  assert(positive<2**(r.bound.width-1)&&negative>=-(2**(r.bound.width-1)));
 }
+assert.equal(F.accumulatorWidth([-1,-1,0,0],12).width,14);
+assert.equal(F.accumulatorWidth([1,1,0,0],12).width,13);
+assert.equal(F.accumulatorWidth([0,0],12).width,1);
 console.log('FIR numerical checks passed: Kaiser design, quantization, odd/even symmetry, half-band zeros, coefficient bounds, resource counts and timing.');

@@ -15,7 +15,7 @@
     symmetry:['Multiplier savings','A symmetric linear-phase FIR pairs b[k] with b[N−1−k]. A pre-adder allows one multiplier per pair: ceil(N/2). The pre-adder needs an extra input bit. Half-band also skips zero taps, giving (N+1)/4+1 multipliers. These are FIR Compiler IP savings; the basic VHDL retains the selected structure and every coefficient.'],
     halfBand:['Half-band constraints','Sets fₚ+fₛ=1, N=4K−1 and enables symmetry for the resource estimate. Every second tap is exactly zero except the centre coefficient, which is 1/2 before quantization. The centre multiplier is counted. No shift optimization is assumed.'],
     timing:['A teaching delay model','Direct chain: Tmult+(N−1)·Tadd. A balanced tree uses Tmult+ceil(log₂N)·Tadd. Transposed: Tmult+Tadd. fmax in MHz is 1000 / delay in ns. These estimates describe basic datapaths, without setup, routing, pre-adders or device timing; they are not measured Vivado results.'],
-    accumulator:['Accumulator sizing','Naive width: Bₓ+Bᵦ+ceil(log₂N). Coefficient bound: y_max=2^(Bₓ−1)·Σ|b_int|, width=ceil(log₂ y_max)+1. The conservative bound sizes every partial sum; it need not be attained with representable positive inputs. No product is truncated before resizing to this width.'],
+    accumulator:['Accumulator sizing','Naive width: Bₓ+Bᵦ+ceil(log₂N). Coefficient bound: y_max=2^(Bₓ−1)·Σ|b_int|, width=ceil(log₂ y_max)+1. For an all-nonpositive generic bank, an attainable positive power-of-two endpoint needs one extra bit. The conservative bound sizes every partial sum; it need not be attained with representable positive inputs. No product is truncated before resizing to this width.'],
     latency:['Two register stages','The generated hardware has an input register and an output/partial-sum register stage. A sample captured in x_r contributes to y after the following rising edge. The testbench checks this alignment. This pipeline latency is separate from the linear-phase group delay (N−1)/2 samples.'],
     response:['Stopband and quantization','The peak is the largest response over fₛ through Nyquist, sampled on a dense grid. Curves are drawn 8-bit first, selected precision next and unquantized last, so the unquantized curve stays visible. The −110 dB plot floor is only a display limit.'],
     impulse:['Stored integer coefficients','Each stem is a coefficient actually stored in the VHDL constant array. Hollow marks on zero are explicit zero taps, including half-band zeros. Pair symmetry is retained after quantization.'],
@@ -31,9 +31,9 @@
     controls.fp.max=c.halfBand?.49:.98;controls.fs.disabled=c.halfBand;controls.symmetry.disabled=c.halfBand;
     for(const [k,el] of Object.entries(controls)){if(el.type==='checkbox')el.checked=c[k];else if(el.type!=='number'||el!==document.activeElement)el.value=c[k];}
     generated=FIRVHDL.generate(model);
-    $('firVhdlCode').textContent=generated.source;$('firTbCode').textContent=generated.testbench;
+    $('firPackageCode').textContent=generated.packageSource;$('firVhdlCode').textContent=generated.source;$('firTbCode').textContent=generated.testbench;
     $('firCompilerNote').hidden=!(c.symmetry||c.halfBand);
-    $('firVhdlCaption').textContent=`${c.structure==='direct'?'Direct':'Transposed'} form · ${c.n} taps · Bₓ=${c.bx}, Bᵦ=${c.bb} · ${model.bound.width}-bit accumulator · integer coefficients (gain scale S=${model.scale.toFixed(3)})`;
+    $('firVhdlCaption').textContent=`${c.structure==='direct'?'Direct':'Transposed'} form · ${c.n} taps · Bₓ=${c.bx}, Bᵦ=${c.bb} · ${model.bound.width}-bit accumulator · generic coefficients (gain scale S=${model.scale.toFixed(3)}). Requires fir_types.vhd; N and the accumulator width follow COEFS automatically.`;
     render();
   }
   const text=(s,x,y,color='#a7bbb7',size=13)=>{ctx.fillStyle=color;ctx.font=`600 ${size}px Inter, sans-serif`;ctx.fillText(s,x,y);};
@@ -129,7 +129,12 @@
     ctx.fillStyle='#071013';ctx.fillRect(0,0,rect.width,rect.height);
     if(view==='response')response(rect.width,rect.height);else if(view==='impulse')impulse(rect.width,rect.height);else diagram(rect.width,rect.height);
   }
-  function download(tb){const blob=new Blob([tb?generated.testbench:generated.source],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`${tb?'tb_':''}${generated.name}.vhd`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  function download(kind){
+    const data=kind==='package'?generated.packageSource:kind==='tb'?generated.testbench:generated.source;
+    const filename=kind==='package'?'fir_types':kind==='tb'?`tb_${generated.name}`:generated.name;
+    const blob=new Blob([data],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download=filename+'.vhd';a.hidden=true;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
   for(const [key,el]of Object.entries(controls)){
     el.addEventListener('input',()=>{if(el.type!=='number'||el.value!=='')update();});
     if(el.type==='number')el.addEventListener('blur',()=>{el.value=model.config[key];});
@@ -142,7 +147,7 @@
   });
   document.querySelectorAll('.fir-view-tab').forEach(tab=>tab.addEventListener('click',()=>{view=tab.dataset.firView;render();}));
   for(const event of ['mouseover','focusin'])$('firLab').addEventListener(event,e=>{const node=e.target.closest('[data-fir-help]');if(node)showHelp(node.dataset.firHelp);});
-  $('firDownload').addEventListener('click',()=>download(false));$('firDownloadTb').addEventListener('click',()=>download(true));
+  $('firDownloadPackage').addEventListener('click',()=>download('package'));$('firDownload').addEventListener('click',()=>download('source'));$('firDownloadTb').addEventListener('click',()=>download('tb'));
   window.addEventListener('resize',()=>{if(!$('firLab').hidden)render();});
   window.FIRLab={render,showHelp:()=>showHelp('structure')};
   update();

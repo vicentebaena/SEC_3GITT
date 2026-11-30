@@ -49,7 +49,10 @@
   function accumulatorWidth(integers,bx) {
     const sumAbs=integers.reduce((s,x)=>s+Math.abs(x),0);
     const ymax=2**(bx-1)*sumAbs;
-    return {sumAbs,ymax,width:ymax?Math.ceil(Math.log2(ymax))+1:1};
+    let width=ymax?Math.ceil(Math.log2(ymax))+1:1;
+    // All-nonpositive taps may attain a positive endpoint that needs another sign bit.
+    if(ymax===2**(width-1)&&!integers.some(b=>b>0))width++;
+    return {sumAbs,ymax,width};
   }
   function magnitude(b,f) {
     let re=0,im=0;
