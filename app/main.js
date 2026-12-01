@@ -341,7 +341,7 @@ const ddsHelp = {
   },
   diagramView: {
     title: "Diagram view",
-    text: "Shows the DDS datapath for the current clock cycle: tuning word, phase accumulator, truncated ROM address, cosine lookup, and signed output sample.",
+    text: "Δθ is the tuning word, acc the N-bit phase accumulator, P = N − D the retained MSBs, and M the ROM output width. The circle compares true and truncated phase. The cosine reference and generated y[n] samples advance with the same clock. This DDS uses a cosine table.",
   },
   timeView: {
     title: "Time view",
@@ -383,7 +383,7 @@ let activeStep = 0;
 let playing = false;
 let lastFrame = 0;
 let audioContext = null;
-let activeLab = "cordic";
+let activeLab = "ofdm";
 let ofdmState = {};
 let ofdmChannelSeed = 1;
 let ddsState = {};
@@ -1238,6 +1238,102 @@ function drawDdsDiagram() {
   ddsCtx.fillText(`${ddsState.droppedBits} discarded LSBs = ${row.discarded}`, phaseBarX, phaseBarY + 48);
 }
 
+function drawDdsOverview() {
+  const { width, height } = resizeCanvas(ddsCanvas);
+  const ctx = ddsCtx;
+  const row = ddsState.samples[ddsStep] || ddsState.samples[0];
+  const { accBits: N, addressBits: P, romWordBits: M } = ddsState;
+  ctx.fillStyle = "#071013";
+  ctx.fillRect(0, 0, width, height);
+  const text = (value, x, y, color = "#eef8f6", size = 14) => {
+    ctx.fillStyle = color;
+    ctx.font = `700 ${size}px Inter, sans-serif`;
+    ctx.fillText(value, x, y);
+  };
+  const narrow = width < 600;
+  const gap = 12;
+  const bw = (width - 32 - gap * 3) / 4;
+  const labels = ["Δθ", "acc", "P MSBs", "cos ROM → y[n]"];
+  const values = [ddsState.phaseIncrement, row.phase, row.address, row.output];
+  const details = [`N = ${N}`, `N = ${N}`, `P = ${P}`, `M = ${M}`];
+  for (let i = 0; i < 4; i++) {
+    const x = 16 + i * (bw + gap);
+    ctx.strokeStyle = i === 2 ? "#ffc857" : "#48d6c8";
+    ctx.strokeRect(x, 16, bw, 86);
+    text(labels[i], x + 7, 36, "#a7bbb7", narrow ? 11 : 14);
+    text(String(values[i]), x + 7, 63, i === 2 ? "#ffc857" : "#eef8f6", narrow ? 16 : 21);
+    text(details[i], x + 7, 88, "#a7bbb7", 12);
+    if (i < 3) drawDdsArrow(ctx, x + bw, 59, x + bw + gap, 59);
+  }
+  // Feedback makes the modular accumulator explicit.
+  const ax = 16 + bw + gap;
+  ctx.strokeStyle = "#48d6c8";
+  ctx.beginPath(); ctx.moveTo(ax + bw * .8, 102); ctx.lineTo(ax + bw * .8, 114);
+  ctx.lineTo(ax + bw * .2, 114); ctx.lineTo(ax + bw * .2, 102); ctx.stroke();
+  const top = 150;
+  const circleWidth = narrow ? width : width * .37;
+  const radius = Math.min(circleWidth * .31, narrow ? 76 : (height - top - 72) * .38);
+  const cx = circleWidth / 2;
+  const cy = top + radius + 10;
+  const fullPhase = 2 * Math.PI * row.phase / 2 ** N;
+  const truncatedPhase = 2 * Math.PI * row.address / 2 ** P;
+  text(`acc · 2^P = ${ddsState.romSize} sectors`, 16, top - 10, "#a7bbb7", 13);
+  ctx.strokeStyle = "rgba(199,231,226,.5)";
+  ctx.beginPath(); ctx.arc(cx, cy, radius, 0, 2 * Math.PI); ctx.stroke();
+  const ticks = Math.min(ddsState.romSize, 256);
+  for (let i = 0; i < ticks; i++) {
+    const a = i * 2 * Math.PI / ticks;
+    ctx.beginPath(); ctx.moveTo(cx + (radius - 5) * Math.cos(a), cy - (radius - 5) * Math.sin(a));
+    ctx.lineTo(cx + radius * Math.cos(a), cy - radius * Math.sin(a)); ctx.stroke();
+  }
+  for (const [phase, color, filled] of [[fullPhase, "#48d6c8", false], [truncatedPhase, "#ffc857", true]]) {
+    const x = cx + radius * Math.cos(phase), y = cy - radius * Math.sin(phase);
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = filled ? 2 : 1;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, filled ? 4 : 7, 0, 2 * Math.PI);
+    if (filled) ctx.fill(); else ctx.stroke();
+  }
+  ctx.lineWidth = 1;
+  text("True phase", 16, cy + radius + 24, "#48d6c8", 12);
+  text("Truncated to P bits", 16, cy + radius + 43, "#ffc857", 12);
+  const left = narrow ? 46 : circleWidth + 34;
+  const right = width - 18;
+  const plotTop = narrow ? cy + radius + 85 : top + 12;
+  const plotBottom = height - 50;
+  const mid = (plotTop + plotBottom) / 2;
+  const amp = (plotBottom - plotTop) * .44;
+  const f = Math.max(1e-12, Math.min(ddsState.normalizedFrequency, 1 - ddsState.normalizedFrequency));
+  const span = Math.max(1, Math.min(ddsState.samples.length - 1, 5 / f));
+  const start = Math.max(0, row.n - Math.floor(span * .8));
+  const xFor = n => left + (n - start) / span * (right - left);
+  const yFor = v => mid - v * amp;
+  ctx.strokeStyle = "rgba(199,231,226,.45)";
+  ctx.beginPath(); ctx.moveTo(left, plotTop); ctx.lineTo(left, plotBottom);
+  ctx.moveTo(left, mid); ctx.lineTo(right, mid); ctx.stroke();
+  text("y[n]", left, plotTop - 12);
+  text("n", right - 8, mid + 20, "#a7bbb7", 13);
+  ctx.strokeStyle = "rgba(199,231,226,.3)";
+  ctx.beginPath();
+  for (let p = 0; p <= 600; p++) {
+    const n = start + span * p / 600;
+    const y = yFor(Math.cos(2 * Math.PI * ddsState.normalizedFrequency * n));
+    if (p === 0) ctx.moveTo(xFor(n), y); else ctx.lineTo(xFor(n), y);
+  }
+  ctx.stroke();
+  const first = Math.ceil(start), last = Math.min(row.n, Math.floor(start + span));
+  const stride = Math.max(1, Math.ceil((last - first) / 200));
+  for (let n = first; n <= last; n++) {
+    if ((n - first) % stride && n !== row.n) continue;
+    const sample = ddsState.samples[n];
+    const x = xFor(n), y = yFor(sample.normalized);
+    ctx.strokeStyle = ctx.fillStyle = n === row.n ? "#ffc857" : "#48d6c8";
+    ctx.beginPath(); ctx.moveTo(x, mid); ctx.lineTo(x, y); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, n === row.n ? 5 : 3, 0, 2 * Math.PI); ctx.fill();
+  }
+  text(`n = ${row.n} · y[n] = ${row.normalized.toFixed(4)}`, left, height - 25, "#ffc857", 12);
+  text(`t = ${formatTime(row.n * ddsState.clockPeriod)}`, 16, height - 6, "#a7bbb7", 12);
+}
+
 function drawDdsTime() {
   const { width, height } = resizeCanvas(ddsCanvas);
   const pad = { left: 60, right: 30, top: 42, bottom: 58 };
@@ -1484,17 +1580,16 @@ function renderDds() {
   ddsOutputs.metricOutput.textContent = `${row.output}`;
   ddsOutputs.runStatus.textContent = "Model updated";
   ddsOutputs.stageTitle.textContent =
-    ddsView === "diagram" ? "DDS datapath" : ddsView === "time" ? "DDS output vs time" : "DDS spectrum";
+    ddsView === "diagram" ? "DDS · phase and output" : "DDS spectrum";
   ddsOutputs.stageSubtitle.textContent =
     ddsView === "diagram"
-      ? "The current clock cycle shows the tuning word, accumulator phase, quantized address, ROM lookup, and output sample."
+      ? "Δθ → acc (N bits) → P MSBs → cosine ROM (M bits) → y[n]"
       : ddsView === "time"
         ? "The cosine ROM output is plotted over time; the highlighted sample follows the simulation clock."
         : "The FFT magnitude reveals the fundamental tone and quantization or phase-truncation spurs.";
   ddsViewTabs.forEach((tab) => tab.classList.toggle("active", tab.dataset.ddsView === ddsView));
   if (activeLab === "dds") {
-    if (ddsView === "diagram") drawDdsDiagram();
-    else if (ddsView === "time") drawDdsTime();
+    if (ddsView === "diagram") drawDdsOverview();
     else drawDdsSpectrum();
   }
   renderDdsVhdl();
@@ -1609,7 +1704,7 @@ function applyControlDefaults(controlGroup, defaults) {
 
 function labFromHash() {
   const lab = window.location.hash.slice(1).toLowerCase();
-  return Object.hasOwn(labViews, lab) ? lab : "cordic";
+  return Object.hasOwn(labViews, lab) ? lab : "ofdm";
 }
 
 function setLab(lab) {

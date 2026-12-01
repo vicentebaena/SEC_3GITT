@@ -17,15 +17,15 @@
             <h1>Interactive labs</h1>
           </div>
           <nav class="mode-tabs lab-tabs" aria-label="Lab">
-            <button class="tab lab-tab" type="button" data-lab="ofdm" data-lab-help="ofdm">OFDM</button>
+            <button class="tab lab-tab active" type="button" data-lab="ofdm" data-lab-help="ofdm">OFDM</button>
             <button class="tab lab-tab" type="button" data-lab="fixed" data-lab-help="fixed">Fixed point</button>
             <button class="tab lab-tab" type="button" data-lab="fir" data-lab-help="fir">FIR</button>
             <button class="tab lab-tab" type="button" data-lab="dds" data-lab-help="dds">DDS</button>
-            <button class="tab lab-tab active" type="button" data-lab="cordic" data-lab-help="cordic">CORDIC</button>
+            <button class="tab lab-tab" type="button" data-lab="cordic" data-lab-help="cordic">CORDIC</button>
           </nav>
         </header>
 
-        <div class="lab-view active" id="cordicLab">
+        <div class="lab-view" id="cordicLab" hidden>
         <section class="hero-grid">
           <aside class="control-panel" aria-label="Configuration controls">
             <div class="panel-title">
@@ -171,7 +171,7 @@
         </section>
         </div>
 
-        <div class="lab-view" id="ofdmLab" hidden>
+        <div class="lab-view active" id="ofdmLab">
         <section class="hero-grid">
           <aside class="control-panel" aria-label="OFDM controls">
             <div class="panel-title">
@@ -305,25 +305,25 @@
               </label>
 
               <label class="control" data-dds-help="phaseIncrement">
-                <span>Phase increment</span>
+                <span>Phase increment Δθ</span>
                 <input id="ddsPhaseIncrement" type="number" min="1" step="1" value="173" />
                 <output id="ddsPhaseIncrementOut">173</output>
               </label>
 
               <label class="control" data-dds-help="accBits">
-                <span>Accumulator bits</span>
+                <span>Accumulator bits N</span>
                 <input id="ddsAccBits" type="range" min="8" max="32" step="1" value="12" />
                 <output id="ddsAccBitsOut">12 bits</output>
               </label>
 
               <label class="control" data-dds-help="droppedBits">
-                <span>Quantizer dropped bits</span>
+                <span>Discarded bits D (P = N − D)</span>
                 <input id="ddsDroppedBits" type="range" min="2" max="10" step="1" value="4" />
                 <output id="ddsDroppedBitsOut">4 bits</output>
               </label>
 
               <label class="control" data-dds-help="romWordBits">
-                <span>ROM word width</span>
+                <span>ROM word width M</span>
                 <input id="ddsRomWordBits" type="range" min="4" max="16" step="1" value="8" />
                 <output id="ddsRomWordBitsOut">8 bits</output>
               </label>
@@ -339,7 +339,6 @@
               </div>
               <div class="view-tabs dds-view-tabs" aria-label="DDS graph view">
                 <button class="tab dds-view-tab active" type="button" data-dds-view="diagram" data-dds-help="diagramView">Diagram</button>
-                <button class="tab dds-view-tab" type="button" data-dds-view="time" data-dds-help="timeView">Time</button>
                 <button class="tab dds-view-tab" type="button" data-dds-view="spectrum" data-dds-help="spectrumView">Spectrum</button>
               </div>
               <button id="ddsPlayPause" class="icon-button" type="button" aria-label="Play DDS animation" data-dds-help="ddsPlay">▶</button>
