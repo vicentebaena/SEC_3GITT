@@ -34,7 +34,10 @@
       }) };
   }
   const union = (...tags) => tags.some(tag => tag === null) ? null : [...new Set(tags.flat())].sort((a, b) => a - b);
-  const empty = () => ({ cycle: 0, inputs: null, registers: {}, output: null, history: [] });
+  // Tag 0 denotes the reset value, rather than a new input transaction.
+  const empty = () => ({ cycle: 0, inputs: [0], registers: {
+    m0: [0], m1: [0], m2: [0], a0: [0], a1: [0], c0: [0], c1: [0], c2: [0],
+  }, output: [0], history: [] });
   function evaluate(input, state) {
     const c = config(input), captures = {}, traces = [];
     let a = state.inputs, b = state.inputs, cc = state.inputs, main;

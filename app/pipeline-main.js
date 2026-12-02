@@ -12,9 +12,9 @@
     registerTiming: ['Register timing', 't_P is the launching register clock-to-output delay; t_S is the receiving register setup time. T_clk must be at least t_P + combinational delay + t_S for every stage. Both are zero in the lecture example.'],
     play: ['Play / Pause', 'Advances one clock edge every 1.3 seconds. All registers capture simultaneously using values from before that edge. Colours and tags identify samples, not numeric results.'],
     step: ['One clock edge', 'Loads a new input sample and advances every pipeline register and D by one clock. Sample 1 enters on edge 1 and reaches D on edge 1 + the number of stages.'],
-    clear: ['Reset the simulation', 'Empties all registers and output history and returns to cycle 0. The current cuts and delay parameters are retained.'],
+    clear: ['Reset the simulation', 'Sets all input, pipeline and output registers to zero, clears output history and returns to cycle 0. D outputs reset zeros while the pipeline fills. The current cuts and delays are retained.'],
     cut: ['Feed-forward cut', 'Toggle this cut to insert or remove registers on all crossing paths. The main and C paths always cross each cut. A crosses the first two cuts because it is consumed at S2.'],
-    tags: ['Sample tags', 'A number identifies the input transaction. Matching colours travel together. A dash means empty. A red tag such as 3/4 means different transactions have been combined and the result is wrong.'],
+    tags: ['Sample tags', 'Zero in grey is the register reset value. Positive numbers identify input transactions, beginning with sample 1 at the first edge. Matching colours travel together. A red tag such as 3/4 means different transactions have been combined and the result is wrong.'],
     timing: ['Clock and throughput', 'The longest stage sets T_clk and f_max = 1000/T_clk MHz. After filling the pipeline, one result leaves per clock. Latency is the number of stages multiplied by T_clk. Registers added on bypass lanes preserve sample alignment.'],
   };
   function showHelp(key) {
@@ -22,7 +22,7 @@
     if (item) { $('HelpTitle').textContent = item[0]; $('HelpText').textContent = item[1]; }
   }
   const fmt = n => Number(n.toFixed(3)).toString();
-  const color = tag => tag === null ? '#657477' : tag.length > 1 ? '#ff6b5f' : colors[(tag[0] - 1) % colors.length];
+  const color = tag => tag === null || (tag.length === 1 && tag[0] === 0) ? '#657477' : tag.length > 1 ? '#ff6b5f' : colors[(tag[0] - 1) % colors.length];
   const label = tag => tag === null ? '—' : tag.join('/');
   const txt = (x, y, value, fill = '#eef8f6', size = 17, anchor = 'middle') => `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" text-anchor="${anchor}">${value}</text>`;
   const wire = (points, tag) => `<polyline points="${points}" fill="none" stroke="${color(tag)}" stroke-width="4" stroke-linejoin="round"/>`;
