@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="app/styles.css?v=20261128-channel-db" />
     <link rel="stylesheet" href="app/fir.css?v=20261130-fir" />
     <link rel="stylesheet" href="app/fixed.css?v=20261130-fixed" />
+    <link rel="stylesheet" href="app/pipeline.css?v=20261202-pipeline" />
   </head>
   <body>
     <main class="app-shell">
@@ -19,11 +20,47 @@
           <nav class="mode-tabs lab-tabs" aria-label="Lab">
             <button class="tab lab-tab active" type="button" data-lab="ofdm" data-lab-help="ofdm">OFDM</button>
             <button class="tab lab-tab" type="button" data-lab="fixed" data-lab-help="fixed">Fixed point</button>
+            <button class="tab lab-tab" type="button" data-lab="pipeline" data-lab-help="pipeline">Pipelining</button>
             <button class="tab lab-tab" type="button" data-lab="fir" data-lab-help="fir">FIR</button>
             <button class="tab lab-tab" type="button" data-lab="dds" data-lab-help="dds">DDS</button>
             <button class="tab lab-tab" type="button" data-lab="cordic" data-lab-help="cordic">CORDIC</button>
           </nav>
         </header>
+
+        <div class="lab-view" id="pipelineLab" hidden>
+          <section class="hero-grid">
+            <aside class="control-panel" aria-label="Pipelining controls">
+              <div class="panel-title"><h2>Pipelining parameters</h2></div>
+              <div class="control-stack">
+                <label class="control" data-help="stages"><span>Stages</span><select id="pipelineStages"><option value="1">1 · No cuts</option><option value="2">2 · After S1</option><option value="3" selected>3 · After M1 and S2</option><option value="4">4 · All cuts</option></select></label>
+                <label class="control toggle-control" data-help="registerA"><span>Register on A</span><input id="pipelineRegisterA" type="checkbox" checked /></label>
+                <label class="control" data-help="delays"><span>Multiplier delay (ns)</span><input id="pipelineMultiplier" type="number" min="0.01" step="0.1" value="5" /></label>
+                <label class="control" data-help="delays"><span>Adder delay (ns)</span><input id="pipelineAdder" type="number" min="0.01" step="0.1" value="2" /></label>
+                <label class="control" data-help="registerTiming"><span>Clock-to-output t_P (ns)</span><input id="pipelineTP" type="number" min="0" step="0.1" value="0" /></label>
+                <label class="control" data-help="registerTiming"><span>Setup t_S (ns)</span><input id="pipelineTS" type="number" min="0" step="0.1" value="0" /></label>
+              </div>
+              <button id="pipelineDefaults" class="reset-button" type="button">Reset defaults</button>
+            </aside>
+            <section class="pipeline-workbench" aria-label="Pipelining simulation">
+              <div class="stage-header"><div><h2>Pipelining</h2><p>D = ((A·B + C) + A)·C</p></div>
+                <div class="pipeline-transport">
+                  <button id="pipelinePlay" class="view-toggle" type="button" data-help="play" aria-pressed="false">Play</button>
+                  <button id="pipelineStep" class="view-toggle" type="button" data-help="step">Cycle ▶</button>
+                  <button id="pipelineClear" class="view-toggle" type="button" data-help="clear">Reset</button>
+                  <output id="pipelineCycle">Cycle 0</output>
+                </div>
+              </div>
+              <div id="pipelineWarning" class="pipeline-warning" role="status" hidden></div>
+              <div class="pipeline-diagram-wrap"><svg id="pipelineDiagram" viewBox="0 0 1160 430" role="img" aria-label="Clocked arithmetic datapath with sample tags"></svg></div>
+              <div class="pipeline-bottom">
+                <div><h3>Delay per stage (ns)</h3><svg id="pipelineTiming" viewBox="0 0 640 260" role="img" aria-label="Stage delays and clock period"></svg><p id="pipelineLimit" class="pipeline-note"></p></div>
+                <article class="help-box" aria-live="polite"><p class="help-kicker">Context help</p><h3 id="pipelineHelpTitle">Sample waves</h3><p id="pipelineHelpText">Each colour follows one sample through the circuit. Register chips show sample numbers, not arithmetic values.</p></article>
+              </div>
+              <div id="pipelineMetrics" class="metric-strip"></div>
+              <p id="pipelineBaseline" class="pipeline-note"></p>
+            </section>
+          </section>
+        </div>
 
         <div class="lab-view" id="cordicLab" hidden>
         <section class="hero-grid">
@@ -540,6 +577,8 @@
     <script src="app/fixed-main.js?v=20261130-fixed"></script>
     <script src="app/teaching-models.js?v=20261130-dds-cordic"></script>
     <script src="app/teaching-vhdl.js?v=20261130-all-vhdl93"></script>
-    <script src="app/main.js?v=20261130-dds-cordic"></script>
+    <script src="app/pipeline-model.js?v=20261202-pipeline"></script>
+    <script src="app/pipeline-main.js?v=20261202-pipeline"></script>
+    <script src="app/main.js?v=20261202-pipeline"></script>
   </body>
 </html>

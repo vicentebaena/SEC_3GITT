@@ -139,6 +139,7 @@ const labViews = {
   dds: document.querySelector("#ddsLab"),
   fir: document.querySelector("#firLab"),
   fixed: document.querySelector("#fixedLab"),
+  pipeline: document.querySelector("#pipelineLab"),
 };
 const tabs = [...document.querySelectorAll(".cordic-tab")];
 const cordicViewTabs = [...document.querySelectorAll(".cordic-view-tab")];
@@ -155,6 +156,7 @@ const ofdmCtx = ofdmCanvas.getContext("2d");
 const ddsCtx = ddsCanvas.getContext("2d");
 
 const labHelp = {
+  pipeline: {title: "Pipelining lab", text: "Explore register cuts, sample alignment, critical paths, clock frequency and latency in D = ((A·B + C) + A)·C."},
   fixed: {title: "Fixed-point lab", text: "Opens formats, bit growth, rounding, overflow and SQNR, with parameterized VHDL conversion blocks."},
   fir: {title: "FIR lab", text: "Opens FIR coefficient quantization, accumulator sizing, multiplier savings, structure timing and generated VHDL with a testbench."},
   cordic: {
@@ -1721,6 +1723,7 @@ function setLab(lab) {
   if (lab === "dds") renderDds();
   if (lab === "fir") window.FIRLab.render();
   if (lab === "fixed") window.FixedLab.render();
+  if (lab === "pipeline") window.PipelineLab.render();
 }
 
 Object.values(controls).forEach((control) => {
@@ -1832,6 +1835,11 @@ function showDdsHelp(helpKey) {
 }
 
 function showActiveLabHelp(helpKey) {
+  if (activeLab === "pipeline") {
+    const item = labHelp[helpKey];
+    if (item) window.PipelineLab.showHelp([item.title, item.text]);
+    return;
+  }
   if (activeLab === "fixed") { window.FixedLab.showHelp(); return; }
   if (activeLab === "fir") { window.FIRLab.showHelp(); return; }
   const item = labHelp[helpKey];
