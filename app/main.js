@@ -182,7 +182,7 @@ const help = {
   },
   vectoringMode: {
     title: "Vectoring mode",
-    text: "Uses x and y as inputs and measures the vector phase. Each iteration drives y toward zero while z accumulates the angle.",
+    text: "Uses x and y as inputs and measures the vector phase. Each iteration drives y toward zero while z accumulates the angle. The plotted vector is uncompensated: its magnitude grows toward K·|v₀|, where K is the CORDIC gain (about 1.647).",
   },
   architecture: {
     title: "CORDIC architecture",
@@ -718,7 +718,9 @@ function drawVectorScene() {
   const { width, height } = resizeCanvas(vectorCanvas);
   const center = { x: width * 0.5, y: height * 0.56 };
   const idealMagnitude =
-    state.mode === "rotation" ? Math.hypot(state.idealRotated.x, state.idealRotated.y) : 0;
+    state.mode === "rotation"
+      ? Math.hypot(state.idealRotated.x, state.idealRotated.y)
+      : Math.hypot(state.x0, state.y0) / state.k;
   const maxMagnitude = Math.max(
     1,
     Math.hypot(state.x0, state.y0),
@@ -735,8 +737,8 @@ function drawVectorScene() {
     drawVector(vectorCtx, center, units, state.idealRotated.x, state.idealRotated.y, "#c8f560", "ideal", 3);
     drawVector(vectorCtx, center, units, row.x, row.y, "#ff6b5f", "CORDIC", 5);
   } else {
-    drawVector(vectorCtx, center, units, row.x * state.k, row.y * state.k, "#ff6b5f", "iteration", 5);
-    drawVector(vectorCtx, center, units, Math.hypot(state.x0, state.y0), 0, "#c8f560", "magnitude", 3);
+    drawVector(vectorCtx, center, units, idealMagnitude, 0, "#c8f560", "K·|v₀|", 3);
+    drawVector(vectorCtx, center, units, row.x, row.y, "#ff6b5f", "iteration", 5);
   }
 
   const angle = state.mode === "rotation" ? state.targetRad - row.z : row.z;
@@ -1528,7 +1530,7 @@ function renderMetrics() {
   outputs.metricIteration.textContent = `${activeStep} / ${state.iterations}`;
   outputs.metricAngleError.textContent = `${angleError.toFixed(5)}°`;
   outputs.metricVectorError.textContent = vectorError.toExponential(2);
-  outputs.metricGain.textContent = state.k.toFixed(5);
+  outputs.metricGain.textContent = (1 / state.k).toFixed(5);
 }
 
 function downloadTeaching(lab, kind) {
@@ -1614,7 +1616,7 @@ function renderLabels() {
     cordicView === "vector"
       ? state.mode === "rotation"
         ? "The vector approaches the requested angle using only additions, subtractions, and shifts."
-        : "The algorithm drives the y component toward zero and accumulates the complex-sample angle."
+        : "The uncompensated vector grows toward K·|v₀| while y approaches zero and z accumulates the phase."
       : state.mode === "rotation"
         ? "The staircase shows the accumulated microrotation angle converging to the target angle."
         : "The staircase shows the accumulated angle converging to the input vector phase.";
