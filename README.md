@@ -18,6 +18,7 @@ It also includes an OFDM lab with:
 - Time view of the complex OFDM symbol with real part, imaginary part, and cyclic prefix.
 - Received-constellation scatterplot with noise and ideal references.
 - Raw transfer-rate calculation.
+- An ICI subexperiment comparing frequency-offset sampling with received QPSK/16QAM constellations, with optional AWGN.
 
 It also includes a DDS lab with:
 
@@ -42,6 +43,24 @@ rounding, saturation/wrap and a simulated SQNR-versus-bits comparison, with
 numeric_std and fixed_pkg VHDL conversion blocks and a shared testbench.
 
 Each lab includes a reset button to restore the default control values.
+
+## OFDM frequency offset and ICI
+
+Inside **OFDM**, select **ICI** to explore `ε = δf/Δf` from 0 to 0.30.
+Five neighbouring sinc envelopes illustrate the shifted FFT sampling point.
+The received constellation uses the exact finite-64-point complex response
+over 16 fully loaded OFDM symbols (1024 received points), with common phase
+corrected and wanted-carrier attenuation retained.
+
+The readouts show `|S(ε)|`, its attenuation, and the ensemble ICI-to-wanted-signal
+power ratio `(1 − |S(ε)|²)/|S(ε)|²`. Optional complex AWGN uses nominal unit
+subcarrier power and a separate SNR control; offset and SNR changes preserve
+the underlying data and normalized noise realization. **New data** regenerates
+both. Multipath, CP shortage and Hermitian symmetry are excluded from this
+isolated experiment; **Waveform & channel** retains the original OFDM controls.
+
+Model checks: `node --test tests/ofdm-ici.test.cjs`, including an independent
+time-domain IFFT/CFO/FFT reference, zero-offset recovery and power conservation.
 
 ## OFDM multipath experiment
 
@@ -257,7 +276,7 @@ Direct links to each lab:
 
 Selecting a lab updates the URL, so it can be copied or bookmarked. Browser Back
 and Forward restore the selected lab without resetting its controls. Empty or
-unrecognized fragments open CORDIC. These links also work with a local copy.
+unrecognized fragments open OFDM. These links also work with a local copy.
 
 ## License
 

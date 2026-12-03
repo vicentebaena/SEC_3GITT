@@ -1,0 +1,15 @@
+.ici-experiments { width: min(100%, 440px); margin-bottom: 18px; }
+#ofdmStandardExperiment[hidden], #ofdmIciExperiment[hidden] { display: none; }
+.ici-stage { min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden; }
+.ici-stage .stage-header { padding-bottom: 16px; }
+.ici-stage .stage-body { grid-template-columns: minmax(0, 1fr); align-items: stretch; padding-bottom: 16px; }
+.ici-stage .help-box { min-height: 110px; }
+.ici-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; align-content: start; }
+.ici-figures figure { min-width: 0; margin: 0; background: #071013; }
+.ici-figures figcaption { padding: 14px 14px 0; color: var(--text); font-size: 14px; font-weight: 700; }
+.ici-figures svg { width: 100%; display: block; }
+.ici-figures text { font-family: inherit; letter-spacing: 0; }
+.ici-status { padding: 14px 18px; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.ici-stage [data-ici-help] { cursor: help; }
+.ici-stage .metric-strip [data-ici-help]:hover, .ici-stage .metric-strip [data-ici-help]:focus-visible { background: rgba(72,214,200,.1); outline: 1px solid var(--cyan); outline-offset: -1px; }
+@media (max-width: 720px) { .ici-stage .stage-body { grid-template-columns: 1fr; } }

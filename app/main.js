@@ -1835,6 +1835,11 @@ function showDdsHelp(helpKey) {
 }
 
 function showActiveLabHelp(helpKey) {
+  if (activeLab === "ofdm" && window.ICIExperiment?.isActive()) {
+    const item = labHelp[helpKey];
+    if (item) window.ICIExperiment.showHelp([item.title, item.text]);
+    return;
+  }
   if (activeLab === "pipeline") {
     const item = labHelp[helpKey];
     if (item) window.PipelineLab.showHelp([item.title, item.text]);
